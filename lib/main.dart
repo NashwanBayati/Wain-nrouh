@@ -1146,14 +1146,14 @@ class _AccountPageState extends State<AccountPage> {
         const Center(child: Logo(size: 96)),
         const SizedBox(height: 16),
         Text(
-          _signedInPhone == null ? 'أهلاً بيج كضيفة' : 'أهلاً بيج',
+          _signedInPhone == null ? 'أهلاً بيك كضيف' : 'أهلاً بيك',
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 8),
         Text(
           _signedInPhone == null
-              ? 'تكدرين تتصفحين المطاعم والأمسيات بدون حساب. التسجيل اختياري حتى تحفظين مفضلتج وتوصلك العروض.'
+              ? 'تكدر تتصفح المطاعم والأمسيات بدون حساب. التسجيل اختياري حتى تحفظ مفضلتك وتوصلك العروض.'
               : 'مسجلة دخول برقم $_signedInPhone',
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 16, height: 1.5),
@@ -1163,8 +1163,8 @@ class _AccountPageState extends State<AccountPage> {
           Card(
             child: ListTile(
               leading: Icon(Icons.verified_outlined, color: kDarkGold),
-              title: Text('حسابج مفعّل'),
-              subtitle: Text('المفضلة والعروض راح ترتبط بحسابج من نربط قاعدة البيانات.'),
+              title: Text('حسابك مفعّل'),
+              subtitle: Text('المفضلة والعروض راح ترتبط بحسابك من نربط قاعدة البيانات.'),
             ),
           ),
           const SizedBox(height: 16),
@@ -1270,7 +1270,7 @@ class _AccountPageState extends State<AccountPage> {
             ),
           const SizedBox(height: 12),
           const Text(
-            'ما راح نطلب تسجيل حتى تتصفحين. الحساب بس للمفضلة والحجز والتقييم والعروض.',
+            'ما راح نطلب تسجيل حتى تتصفح. الحساب بس للمفضلة والحجز والتقييم والعروض.',
             textAlign: TextAlign.center,
           ),
         ],
@@ -1349,7 +1349,7 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
   @override Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('نشر مطعم')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
-          Text('النشر مجاني أول ${subscriptionSettings.freeMonths} أشهر. طلبج يروح للإدارة للمراجعة قبل ما يظهر بالتطبيق.',
+          Text('النشر مجاني أول ${subscriptionSettings.freeMonths} أشهر. طلبك يروح للإدارة للمراجعة قبل ما يظهر بالتطبيق.',
               style: const TextStyle(height: 1.6)),
           const SizedBox(height: 16),
           TextField(controller: _name, decoration: _field('اسم المطعم')),
@@ -1410,7 +1410,7 @@ class _RequestAdPageState extends State<RequestAdPage> {
   @override Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('إعلان مميز / مدفوع')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
-          const Text('الإعلان المميز يخلي مطعمج يظهر أول القائمة ويا علامة «إعلان مميز». الدفع والاتفاق يكون بالتواصل ويا الإدارة.',
+          const Text('الإعلان المميز يخلي مطعمك يظهر أول القائمة ويا علامة «إعلان مميز». الدفع والاتفاق يكون بالتواصل ويا الإدارة.',
               style: TextStyle(height: 1.6)),
           const SizedBox(height: 16),
           TextField(controller: _name, decoration: _field('اسم المطعم')),
@@ -1578,7 +1578,7 @@ class _AdminPageState extends State<AdminPage> {
           style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 14)),
         ),
         const SizedBox(height: 12),
-        const Text('ملاحظة: هاي اللوحة تجريبية محلياً حالياً؛ من نربط قاعدة بيانات وخدمة رسائل حقيقية، الرسائل والطلبات والاشتراكات تنحفظ وتوصلج من كل المستخدمين.',
+        const Text('ملاحظة: هاي اللوحة تجريبية محلياً حالياً؛ من نربط قاعدة بيانات وخدمة رسائل حقيقية، الرسائل والطلبات والاشتراكات تنحفظ وتوصلك من كل المستخدمين.',
             style: TextStyle(height: 1.6)),
       ]),
     );
