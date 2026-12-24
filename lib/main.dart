@@ -11,17 +11,30 @@ import 'logo_data.dart';
 /// من لوحة إدارة / قاعدة بيانات.
 void main() => runApp(const WainNrouhApp());
 
-const Color kDarkGold = Color(0xFF8A6D1F);
-const Color kGold = Color(0xFFB8860B);
-const Color kLightGold = Color(0xFFF5ECD2);
-const Color kInk = Color(0xFF111111);
+// ثيم صباحي وليلي، والذهبي يلمع بالاثنين
+final ValueNotifier<ThemeMode> appThemeMode = ValueNotifier(ThemeMode.dark);
+bool get _dark => appThemeMode.value == ThemeMode.dark;
+Color get kDarkGold => _dark ? const Color(0xFFE8C766) : const Color(0xFF8A6D1F);
+const Color kGold = Color(0xFFD4AF37);
+Color get kLightGold => _dark ? const Color(0xFF2A2410) : const Color(0xFFF7EBC8);
+Color get kInk => _dark ? const Color(0xFFF5EFE0) : const Color(0xFF1A1608);
+Color get kCard => _dark ? const Color(0xFF1E1E1E) : Colors.white;
+Color get kBg => _dark ? const Color(0xFF0D0D0D) : const Color(0xFFFFFBF0);
+Color get kMuted => _dark ? const Color(0xFFCFC7B0) : const Color(0xFF6B6250);
+const LinearGradient kShinyGold = LinearGradient(
+  colors: [Color(0xFF8A6D1F), Color(0xFFD4AF37), Color(0xFFFFE9A8), Color(0xFFD4AF37), Color(0xFF8A6D1F)],
+  begin: Alignment.topRight, end: Alignment.bottomLeft,
+);
 
 class WainNrouhApp extends StatelessWidget {
   const WainNrouhApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: appThemeMode,
+      builder: (context, mode, _) => MaterialApp(
+      themeMode: mode,
       title: 'وين نروح',
       debugShowCheckedModeBanner: false,
       locale: const Locale('ar'),
@@ -33,54 +46,56 @@ class WainNrouhApp extends StatelessWidget {
       ],
       theme: ThemeData(
         useMaterial3: true,
-        scaffoldBackgroundColor: Colors.white,
+        scaffoldBackgroundColor: kBg,
         colorScheme: ColorScheme.fromSeed(
+          brightness: _dark ? Brightness.dark : Brightness.light,
           seedColor: kDarkGold,
           primary: kDarkGold,
-          onPrimary: Colors.white,
-          surface: Colors.white,
+          onPrimary: Colors.black,
+          surface: kCard,
           onSurface: kInk,
         ),
-        textTheme: const TextTheme(
+        textTheme: TextTheme(
           headlineMedium:
               TextStyle(color: kInk, fontWeight: FontWeight.bold),
           titleLarge: TextStyle(color: kInk, fontWeight: FontWeight.bold),
           titleMedium:
               TextStyle(color: kInk, fontWeight: FontWeight.w600),
           bodyMedium: TextStyle(color: kInk, height: 1.5),
-          bodySmall: TextStyle(color: Color(0xFF444444), height: 1.4),
+          bodySmall: TextStyle(color: kMuted, height: 1.4),
         ),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.white,
-          foregroundColor: kInk,
+        appBarTheme: AppBarTheme(
+          backgroundColor: kBg,
+          foregroundColor: kDarkGold,
           elevation: 0,
           centerTitle: true,
         ),
         chipTheme: ChipThemeData(
-          backgroundColor: Colors.white,
+          backgroundColor: kCard,
           selectedColor: kLightGold,
-          side: const BorderSide(color: kGold),
-          labelStyle: const TextStyle(color: kInk),
+          side: BorderSide(color: kGold),
+          labelStyle: TextStyle(color: kInk),
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
-          fillColor: const Color(0xFFFAF7EE),
-          hintStyle: const TextStyle(color: Color(0xFF777777)),
+          fillColor: kCard,
+          hintStyle: const TextStyle(color: Color(0xFF9A927C)),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: kGold),
+            borderSide: BorderSide(color: kGold),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: Color(0xFFD9C58A)),
+            borderSide: const BorderSide(color: Color(0xFF6B5A24)),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: kDarkGold, width: 2),
+            borderSide: BorderSide(color: kDarkGold, width: 2),
           ),
         ),
       ),
       home: const HomeShell(),
+      ),
     );
   }
 }
@@ -109,6 +124,7 @@ class Restaurant {
     required this.phone,
     required this.menu,
     required this.tags,
+    this.featured = false,
   });
 
   final String id;
@@ -123,6 +139,15 @@ class Restaurant {
   final String phone;
   final List<MenuItem> menu;
   final List<String> tags;
+  final bool featured;
+
+  Restaurant copyWith({bool? featured}) => Restaurant(
+        id: id, name: name, cuisine: cuisine, area: area,
+        description: description, priceLevel: priceLevel,
+        hasDelivery: hasDelivery, familyFriendly: familyFriendly,
+        hours: hours, phone: phone, menu: menu, tags: tags,
+        featured: featured ?? this.featured,
+      );
 }
 
 class Evening {
@@ -249,9 +274,60 @@ const List<Evening> demoEvenings = [
   ),
 ];
 
+
+// بيانات قابلة للإدارة من لوحة الأدمن (تجريبية محلياً قبل ربط قاعدة بيانات)
+final List<Restaurant> allRestaurants = List.of(demoRestaurants);
+
+class AdminMessage {
+  AdminMessage(this.from, this.phone, this.text, {this.read = false});
+  final String from; final String phone; final String text; bool read;
+}
+
+class RestaurantSubmission {
+  RestaurantSubmission(this.restaurant, this.ownerPhone, {this.status = 'قيد المراجعة'});
+  final Restaurant restaurant; final String ownerPhone; String status;
+}
+
+class AdRequest {
+  AdRequest(this.restaurantName, this.ownerPhone, this.details, {this.status = 'قيد المراجعة'});
+  final String restaurantName; final String ownerPhone; final String details; String status;
+}
+
+class SubscriptionSettings {
+  int freeMonths = 6;
+  String price = 'يُحدد لاحقاً';
+  String paymentNote = 'الدفع بالتواصل مع الإدارة داخل التطبيق أو عبر فيسبوك / إنستغرام.';
+  String facebookUrl = '';
+  String instagramUrl = '';
+}
+
+final subscriptionSettings = SubscriptionSettings();
+final List<AdminMessage> adminMessages = [
+  AdminMessage('زائر (مثال)', '07xxxxxxxxx', 'مثال: عندي اقتراح لمطعم جديد.'),
+];
+final List<RestaurantSubmission> restaurantSubmissions = [];
+final List<AdRequest> adRequests = [];
+
 // ---------------------------------------------------------------------------
 // الهيكل الرئيسي والتنقل
 // ---------------------------------------------------------------------------
+
+
+class ThemeToggle extends StatelessWidget {
+  const ThemeToggle({super.key});
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+        valueListenable: appThemeMode,
+        builder: (context, mode, _) => SegmentedButton<ThemeMode>(
+          segments: const [
+            ButtonSegment(value: ThemeMode.light, label: Text('صباحي'), icon: Icon(Icons.light_mode_outlined)),
+            ButtonSegment(value: ThemeMode.dark, label: Text('ليلي'), icon: Icon(Icons.dark_mode_outlined)),
+          ],
+          selected: {mode},
+          onSelectionChanged: (v) => appThemeMode.value = v.first,
+        ),
+      );
+}
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -308,7 +384,7 @@ class _HomeShellState extends State<HomeShell> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
-        backgroundColor: Colors.white,
+        backgroundColor: kCard,
         indicatorColor: kLightGold,
         destinations: const [
           NavigationDestination(
@@ -392,7 +468,7 @@ class HomePage extends StatelessWidget {
     final chosen = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: kCard,
         title: const Text('شنو مزاجك اليوم؟'),
         content: Wrap(
           spacing: 8,
@@ -412,7 +488,7 @@ class HomePage extends StatelessWidget {
       ),
     );
     if (chosen == null || !context.mounted) return;
-    final pool = demoRestaurants
+    final pool = allRestaurants
         .where((r) =>
             chosen.isEmpty ||
             r.cuisine == chosen ||
@@ -438,22 +514,23 @@ class HomePage extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
+        const Align(alignment: AlignmentDirectional.centerEnd, child: ThemeToggle()),
         const Center(child: Logo(size: 140)),
         const SizedBox(height: 8),
-        const Center(
+        Center(
           child: Text('وين نروح؟',
               style: TextStyle(
                   fontSize: 32,
                   fontWeight: FontWeight.bold,
                   color: kInk)),
         ),
-        const Center(
+        Center(
           child: Text('مطاعم وأماكن وأمسيات… بدون حيرة',
-              style: TextStyle(color: Color(0xFF555555))),
+              style: TextStyle(color: kMuted)),
         ),
         const SizedBox(height: 20),
         TextField(
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             hintText: 'ابحث عن مطعم أو أكلة أو منطقة…',
             prefixIcon: Icon(Icons.search, color: kDarkGold),
           ),
@@ -484,8 +561,8 @@ class HomePage extends StatelessWidget {
         const SizedBox(height: 16),
         FilledButton.icon(
           style: FilledButton.styleFrom(
-            backgroundColor: kDarkGold,
-            foregroundColor: Colors.white,
+            backgroundColor: kGold,
+            foregroundColor: Colors.black,
             padding: const EdgeInsets.symmetric(vertical: 16),
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16)),
@@ -498,10 +575,10 @@ class HomePage extends StatelessWidget {
         const Text('مطاعم مقترحة',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 4),
-        const Text('البيانات الحالية أمثلة للعرض فقط، وستُستبدل بمطاعم حقيقية.',
-            style: TextStyle(color: Color(0xFF666666), fontSize: 13)),
+        Text('البيانات الحالية أمثلة للعرض فقط، وستُستبدل بمطاعم حقيقية.',
+            style: TextStyle(color: kMuted, fontSize: 13)),
         const SizedBox(height: 12),
-        for (final r in demoRestaurants.take(3))
+        for (final r in ([...allRestaurants]..sort((a,b)=>(b.featured?1:0).compareTo(a.featured?1:0))).take(3))
           RestaurantCard(
             restaurant: r,
             isFavorite: favRestaurants.contains(r.id),
@@ -539,21 +616,21 @@ class _BigCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: kLightGold,
+          gradient: kShinyGold,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: kGold),
+          boxShadow: const [BoxShadow(color: Color(0x66D4AF37), blurRadius: 18, offset: Offset(0, 6))],
         ),
         child: Column(
           children: [
-            Icon(icon, size: 40, color: kDarkGold),
+            Icon(icon, size: 40, color: Colors.black),
             const SizedBox(height: 10),
             Text(title,
                 style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    color: kInk)),
+                    color: Colors.black)),
             Text(subtitle,
-                style: const TextStyle(color: Color(0xFF555555))),
+                style: TextStyle(color: kMuted)),
           ],
         ),
       ),
@@ -586,7 +663,7 @@ class _RestaurantsPageState extends State<RestaurantsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final results = demoRestaurants.where((r) {
+    final results = ([...allRestaurants]..sort((a,b)=>(b.featured?1:0).compareTo(a.featured?1:0))).where((r) {
       final matchesFilter = _filter == 'الكل' ||
           r.cuisine == _filter ||
           r.tags.contains(_filter);
@@ -605,7 +682,7 @@ class _RestaurantsPageState extends State<RestaurantsPage> {
         const Text('وين ناكل؟',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
         const Text('كل المطاعم المعروضة حاليًا أمثلة للعرض فقط.',
-            style: TextStyle(color: Color(0xFF666666))),
+            style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         TextField(
           decoration: const InputDecoration(
@@ -659,16 +736,16 @@ class RestaurantCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = restaurant;
     return Card(
-      color: Colors.white,
+      color: kCard,
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFFE3D5A8)),
+        side: const BorderSide(color: Color(0xFF6B5A24)),
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.all(16),
-        leading: const CircleAvatar(
+        leading: CircleAvatar(
           backgroundColor: kLightGold,
           child: Icon(Icons.restaurant, color: kDarkGold),
         ),
@@ -676,10 +753,19 @@ class RestaurantCard extends StatelessWidget {
           children: [
             Expanded(
               child: Text(r.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontWeight: FontWeight.bold, color: kInk)),
             ),
-            const DemoBadge(),
+            if (r.featured)
+              Chip(
+                label: const Text('إعلان مميز', style: TextStyle(fontSize: 11)),
+                avatar: Icon(Icons.star, size: 14, color: kDarkGold),
+                backgroundColor: kLightGold,
+                side: BorderSide(color: kGold),
+                visualDensity: VisualDensity.compact,
+              )
+            else if (r.id.startsWith('r'))
+              const DemoBadge(),
           ],
         ),
         subtitle: Padding(
@@ -687,7 +773,7 @@ class RestaurantCard extends StatelessWidget {
           child: Text(
             '${r.cuisine} • ${r.area}\nالأسعار: ${r.priceLevel} • '
             '${r.hasDelivery ? 'بيه توصيل' : 'بدون توصيل'}',
-            style: const TextStyle(color: Color(0xFF444444), height: 1.5),
+            style: TextStyle(color: kMuted, height: 1.5),
           ),
         ),
         trailing: IconButton(
@@ -780,7 +866,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
               contentPadding: EdgeInsets.zero,
               title: Text(item.name),
               trailing: Text(item.price,
-                  style: const TextStyle(color: kDarkGold)),
+                  style: TextStyle(color: kDarkGold)),
             ),
           const SizedBox(height: 20),
           Row(
@@ -788,8 +874,8 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
               Expanded(
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
-                      backgroundColor: kDarkGold,
-                      foregroundColor: Colors.white),
+                      backgroundColor: kGold,
+                      foregroundColor: Colors.black),
                   onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                         content: Text(
@@ -803,7 +889,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                     foregroundColor: kDarkGold,
-                    side: const BorderSide(color: kGold)),
+                    side: BorderSide(color: kGold)),
                 onPressed: _toggle,
                 icon: Icon(
                     _isFavorite ? Icons.favorite : Icons.favorite_border),
@@ -862,7 +948,7 @@ class EveningsPage extends StatelessWidget {
         const Text('أمسيات وفعاليات',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
         const Text('كل الأمسيات المعروضة حاليًا أمثلة للعرض فقط.',
-            style: TextStyle(color: Color(0xFF666666))),
+            style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         for (final e in demoEvenings)
           EveningCard(
@@ -891,16 +977,16 @@ class EveningCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = evening;
     return Card(
-      color: Colors.white,
+      color: kCard,
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFFE3D5A8)),
+        side: const BorderSide(color: Color(0xFF6B5A24)),
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.all(16),
-        leading: const CircleAvatar(
+        leading: CircleAvatar(
           backgroundColor: kLightGold,
           child: Icon(Icons.nightlife, color: kDarkGold),
         ),
@@ -908,7 +994,7 @@ class EveningCard extends StatelessWidget {
           children: [
             Expanded(
               child: Text(e.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontWeight: FontWeight.bold, color: kInk)),
             ),
             const DemoBadge(),
@@ -918,7 +1004,7 @@ class EveningCard extends StatelessWidget {
           padding: const EdgeInsets.only(top: 6),
           child: Text(
             '${e.place} • ${e.type}\n${e.dateLabel} • ${e.timeLabel}\n${e.description}',
-            style: const TextStyle(color: Color(0xFF444444), height: 1.5),
+            style: TextStyle(color: kMuted, height: 1.5),
           ),
         ),
         trailing: IconButton(
@@ -954,7 +1040,7 @@ class FavoritesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final restaurants =
-        demoRestaurants.where((r) => favRestaurants.contains(r.id)).toList();
+        allRestaurants.where((r) => favRestaurants.contains(r.id)).toList();
     final evenings =
         demoEvenings.where((e) => favEvenings.contains(e.id)).toList();
 
@@ -964,7 +1050,7 @@ class FavoritesPage extends StatelessWidget {
         const Text('المفضلة',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
         const Text('تنحفظ هنا خلال جلستك الحالية.',
-            style: TextStyle(color: Color(0xFF666666))),
+            style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         if (restaurants.isEmpty && evenings.isEmpty)
           const Padding(
@@ -1006,6 +1092,7 @@ class _AccountPageState extends State<AccountPage> {
   bool _codeSent = false;
   String? _signedInPhone;
   String? _error;
+  String _accountType = 'زائر'; // زائر أو صاحب مطعم
 
   @override
   void dispose() {
@@ -1073,7 +1160,7 @@ class _AccountPageState extends State<AccountPage> {
         ),
         const SizedBox(height: 24),
         if (_signedInPhone != null) ...[
-          const Card(
+          Card(
             child: ListTile(
               leading: Icon(Icons.verified_outlined, color: kDarkGold),
               title: Text('حسابج مفعّل'),
@@ -1081,12 +1168,55 @@ class _AccountPageState extends State<AccountPage> {
             ),
           ),
           const SizedBox(height: 16),
+          Text('نوع الحساب: $_accountType', textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          if (_accountType == 'صاحب مطعم') ...[
+            Card(
+              color: kLightGold,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  'النشر مجاني أول ${subscriptionSettings.freeMonths} أشهر، وبعدها اشتراك: ${subscriptionSettings.price}.\n${subscriptionSettings.paymentNote}',
+                  style: const TextStyle(height: 1.6),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SubmitRestaurantPage(ownerPhone: _signedInPhone!))),
+              icon: const Icon(Icons.add_business_outlined),
+              label: const Text('إضافة / نشر مطعمي'),
+              style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 14)),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RequestAdPage(ownerPhone: _signedInPhone!))),
+              icon: const Icon(Icons.star_outline),
+              label: const Text('طلب إعلان مميز / مدفوع'),
+            ),
+            const SizedBox(height: 10),
+          ],
+          OutlinedButton.icon(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MessageAdminPage(from: _accountType, phone: _signedInPhone!))),
+            icon: const Icon(Icons.mail_outline),
+            label: const Text('مراسلة الإدارة / الدفع'),
+          ),
+          const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: _signOut,
             icon: const Icon(Icons.logout),
             label: const Text('تسجيل الخروج'),
           ),
         ] else ...[
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'زائر', label: Text('زائر'), icon: Icon(Icons.person_outline)),
+              ButtonSegment(value: 'صاحب مطعم', label: Text('عندي مطعم'), icon: Icon(Icons.storefront_outlined)),
+            ],
+            selected: {_accountType},
+            onSelectionChanged: (v) => setState(() => _accountType = v.first),
+          ),
+          const SizedBox(height: 16),
           TextField(
             controller: _phoneController,
             keyboardType: TextInputType.phone,
@@ -1124,8 +1254,8 @@ class _AccountPageState extends State<AccountPage> {
             icon: Icon(_codeSent ? Icons.check : Icons.sms_outlined),
             label: Text(_codeSent ? 'تأكيد الرمز والدخول' : 'إرسال رمز التحقق'),
             style: FilledButton.styleFrom(
-              backgroundColor: kDarkGold,
-              foregroundColor: Colors.white,
+              backgroundColor: kGold,
+              foregroundColor: Colors.black,
               padding: const EdgeInsets.symmetric(vertical: 15),
             ),
           ),
@@ -1144,7 +1274,313 @@ class _AccountPageState extends State<AccountPage> {
             textAlign: TextAlign.center,
           ),
         ],
+        const SizedBox(height: 28),
+        const Divider(),
+        TextButton.icon(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminLoginPage())),
+          icon: const Icon(Icons.admin_panel_settings_outlined),
+          label: const Text('دخول الإدارة (الأدمن)'),
+        ),
       ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// مراسلة الإدارة، نشر مطعم، طلب إعلان مميز، ولوحة الأدمن
+// ---------------------------------------------------------------------------
+
+InputDecoration _field(String label, {String? hint}) => InputDecoration(
+      labelText: label, hintText: hint, border: const OutlineInputBorder());
+
+void _done(BuildContext context, String msg) {
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  Navigator.pop(context);
+}
+
+class MessageAdminPage extends StatefulWidget {
+  const MessageAdminPage({super.key, required this.from, required this.phone});
+  final String from; final String phone;
+  @override State<MessageAdminPage> createState() => _MessageAdminPageState();
+}
+
+class _MessageAdminPageState extends State<MessageAdminPage> {
+  final _text = TextEditingController();
+  @override void dispose() { _text.dispose(); super.dispose(); }
+  @override Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('مراسلة الإدارة')),
+        body: ListView(padding: const EdgeInsets.all(20), children: [
+          Text('للدفع والاشتراك: ${subscriptionSettings.paymentNote}',
+              style: const TextStyle(height: 1.6)),
+          if (subscriptionSettings.facebookUrl.isNotEmpty)
+            Text('فيسبوك: ${subscriptionSettings.facebookUrl}'),
+          if (subscriptionSettings.instagramUrl.isNotEmpty)
+            Text('إنستغرام: ${subscriptionSettings.instagramUrl}'),
+          const SizedBox(height: 16),
+          TextField(controller: _text, maxLines: 5,
+              decoration: _field('رسالتج للإدارة')),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () {
+              if (_text.text.trim().isEmpty) return;
+              adminMessages.insert(0, AdminMessage(widget.from, widget.phone, _text.text.trim()));
+              _done(context, 'وصلت رسالتج للإدارة');
+            },
+            icon: const Icon(Icons.send_outlined),
+            label: const Text('إرسال'),
+            style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 14)),
+          ),
+        ]),
+      );
+}
+
+class SubmitRestaurantPage extends StatefulWidget {
+  const SubmitRestaurantPage({super.key, required this.ownerPhone});
+  final String ownerPhone;
+  @override State<SubmitRestaurantPage> createState() => _SubmitRestaurantPageState();
+}
+
+class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
+  final _name = TextEditingController(), _cuisine = TextEditingController(),
+      _area = TextEditingController(), _desc = TextEditingController(),
+      _hours = TextEditingController(), _phone = TextEditingController();
+  bool _delivery = false, _family = false;
+  @override void dispose() { for (final c in [_name,_cuisine,_area,_desc,_hours,_phone]) c.dispose(); super.dispose(); }
+  @override Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('نشر مطعم')),
+        body: ListView(padding: const EdgeInsets.all(20), children: [
+          Text('النشر مجاني أول ${subscriptionSettings.freeMonths} أشهر. طلبج يروح للإدارة للمراجعة قبل ما يظهر بالتطبيق.',
+              style: const TextStyle(height: 1.6)),
+          const SizedBox(height: 16),
+          TextField(controller: _name, decoration: _field('اسم المطعم')),
+          const SizedBox(height: 12),
+          TextField(controller: _cuisine, decoration: _field('نوع الأكل', hint: 'عراقي، شرقي، كافيه...')),
+          const SizedBox(height: 12),
+          TextField(controller: _area, decoration: _field('المنطقة / العنوان')),
+          const SizedBox(height: 12),
+          TextField(controller: _desc, maxLines: 3, decoration: _field('وصف المطعم')),
+          const SizedBox(height: 12),
+          TextField(controller: _hours, decoration: _field('أوقات الدوام', hint: 'يوميًا 11:00 – 23:00')),
+          const SizedBox(height: 12),
+          TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: _field('رقم المطعم')),
+          SwitchListTile(title: const Text('بيه توصيل'), value: _delivery,
+              onChanged: (v) => setState(() => _delivery = v)),
+          SwitchListTile(title: const Text('مناسب للعائلات'), value: _family,
+              onChanged: (v) => setState(() => _family = v)),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: () {
+              if (_name.text.trim().isEmpty || _area.text.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('دخلي اسم المطعم والمنطقة على الأقل')));
+                return;
+              }
+              restaurantSubmissions.insert(0, RestaurantSubmission(
+                Restaurant(
+                  id: 'u${DateTime.now().millisecondsSinceEpoch}',
+                  name: _name.text.trim(),
+                  cuisine: _cuisine.text.trim().isEmpty ? 'مطعم' : _cuisine.text.trim(),
+                  area: _area.text.trim(),
+                  description: _desc.text.trim(),
+                  priceLevel: '—', hasDelivery: _delivery, familyFriendly: _family,
+                  hours: _hours.text.trim().isEmpty ? '—' : _hours.text.trim(),
+                  phone: _phone.text.trim(), menu: const [], tags: const [],
+                ),
+                widget.ownerPhone,
+              ));
+              _done(context, 'وصل طلب النشر للإدارة للمراجعة');
+            },
+            icon: const Icon(Icons.publish_outlined),
+            label: const Text('إرسال للإدارة للمراجعة'),
+            style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 14)),
+          ),
+        ]),
+      );
+}
+
+class RequestAdPage extends StatefulWidget {
+  const RequestAdPage({super.key, required this.ownerPhone});
+  final String ownerPhone;
+  @override State<RequestAdPage> createState() => _RequestAdPageState();
+}
+
+class _RequestAdPageState extends State<RequestAdPage> {
+  final _name = TextEditingController(), _details = TextEditingController();
+  @override void dispose() { _name.dispose(); _details.dispose(); super.dispose(); }
+  @override Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('إعلان مميز / مدفوع')),
+        body: ListView(padding: const EdgeInsets.all(20), children: [
+          const Text('الإعلان المميز يخلي مطعمج يظهر أول القائمة ويا علامة «إعلان مميز». الدفع والاتفاق يكون بالتواصل ويا الإدارة.',
+              style: TextStyle(height: 1.6)),
+          const SizedBox(height: 16),
+          TextField(controller: _name, decoration: _field('اسم المطعم')),
+          const SizedBox(height: 12),
+          TextField(controller: _details, maxLines: 4,
+              decoration: _field('تفاصيل الإعلان', hint: 'المدة المطلوبة وأي عرض خاص...')),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () {
+              if (_name.text.trim().isEmpty) return;
+              adRequests.insert(0, AdRequest(_name.text.trim(), widget.ownerPhone, _details.text.trim()));
+              _done(context, 'وصل طلب الإعلان المميز للإدارة');
+            },
+            icon: const Icon(Icons.star_outline),
+            label: const Text('إرسال الطلب للإدارة'),
+            style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 14)),
+          ),
+        ]),
+      );
+}
+
+class AdminLoginPage extends StatefulWidget {
+  const AdminLoginPage({super.key});
+  @override State<AdminLoginPage> createState() => _AdminLoginPageState();
+}
+
+class _AdminLoginPageState extends State<AdminLoginPage> {
+  final _pin = TextEditingController();
+  String? _error;
+  @override void dispose() { _pin.dispose(); super.dispose(); }
+  @override Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('دخول الإدارة')),
+        body: ListView(padding: const EdgeInsets.all(20), children: [
+          const Text('خانة خاصة بالأدمن لإدارة الرسائل والمطاعم والإعلانات والاشتراكات.',
+              style: TextStyle(height: 1.6)),
+          const SizedBox(height: 16),
+          TextField(controller: _pin, obscureText: true, keyboardType: TextInputType.number,
+              decoration: _field('رمز الأدمن', hint: 'للتجربة: 2468')),
+          if (_error != null) Padding(padding: const EdgeInsets.only(top: 10),
+              child: Text(_error!, style: const TextStyle(color: Colors.red))),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () {
+              if (_pin.text.trim() != '2468') {
+                setState(() => _error = 'الرمز التجريبي هو 2468');
+                return;
+              }
+              Navigator.pushReplacement(context,
+                  MaterialPageRoute(builder: (_) => const AdminPage()));
+            },
+            icon: const Icon(Icons.admin_panel_settings_outlined),
+            label: const Text('دخول لوحة الأدمن'),
+            style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 14)),
+          ),
+        ]),
+      );
+}
+
+class AdminPage extends StatefulWidget {
+  const AdminPage({super.key});
+  @override State<AdminPage> createState() => _AdminPageState();
+}
+
+class _AdminPageState extends State<AdminPage> {
+  late final _freeMonths = TextEditingController(text: '${subscriptionSettings.freeMonths}');
+  late final _price = TextEditingController(text: subscriptionSettings.price);
+  late final _fb = TextEditingController(text: subscriptionSettings.facebookUrl);
+  late final _ig = TextEditingController(text: subscriptionSettings.instagramUrl);
+
+  Widget _section(String title, IconData icon) => Padding(
+        padding: const EdgeInsets.only(top: 24, bottom: 8),
+        child: Row(children: [
+          Icon(icon, color: kDarkGold), const SizedBox(width: 8),
+          Text(title, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        ]),
+      );
+
+  @override Widget build(BuildContext context) {
+    final unread = adminMessages.where((m) => !m.read).length;
+    return Scaffold(
+      appBar: AppBar(title: const Text('لوحة الأدمن')),
+      body: ListView(padding: const EdgeInsets.all(20), children: [
+        Wrap(spacing: 10, runSpacing: 10, children: [
+          Chip(label: Text('رسائل جديدة: $unread')),
+          Chip(label: Text('طلبات مطاعم: ${restaurantSubmissions.where((s) => s.status == 'قيد المراجعة').length}')),
+          Chip(label: Text('طلبات إعلانات: ${adRequests.where((a) => a.status == 'قيد المراجعة').length}')),
+          Chip(label: Text('مطاعم منشورة: ${allRestaurants.length}')),
+        ]),
+        _section('الرسائل الواصلة', Icons.mail_outline),
+        if (adminMessages.isEmpty) const Text('ماكو رسائل.'),
+        for (final m in adminMessages)
+          Card(child: ListTile(
+            leading: Icon(m.read ? Icons.mail_outline : Icons.mark_email_unread_outlined, color: kDarkGold),
+            title: Text('${m.from} • ${m.phone}'),
+            subtitle: Text(m.text),
+            trailing: m.read ? null : IconButton(
+              icon: const Icon(Icons.done_all),
+              tooltip: 'تعليم كمقروءة',
+              onPressed: () => setState(() => m.read = true),
+            ),
+          )),
+        _section('طلبات إضافة المطاعم', Icons.storefront_outlined),
+        if (restaurantSubmissions.isEmpty) const Text('ماكو طلبات نشر بعد.'),
+        for (final s in restaurantSubmissions)
+          Card(child: ListTile(
+            title: Text('${s.restaurant.name} — ${s.status}'),
+            subtitle: Text('${s.restaurant.cuisine} • ${s.restaurant.area}\nصاحب المطعم: ${s.ownerPhone}'),
+            trailing: s.status != 'قيد المراجعة' ? null : Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(icon: const Icon(Icons.check_circle, color: Colors.green), tooltip: 'موافقة ونشر',
+                  onPressed: () => setState(() { s.status = 'منشور'; allRestaurants.add(s.restaurant); })),
+              IconButton(icon: const Icon(Icons.cancel, color: Colors.red), tooltip: 'رفض',
+                  onPressed: () => setState(() => s.status = 'مرفوض')),
+            ]),
+          )),
+        _section('الإعلانات المميزة / المدفوعة', Icons.star_outline),
+        if (adRequests.isEmpty) const Text('ماكو طلبات إعلانات بعد.'),
+        for (final a in adRequests)
+          Card(child: ListTile(
+            title: Text('${a.restaurantName} — ${a.status}'),
+            subtitle: Text('${a.details}\nصاحب المطعم: ${a.ownerPhone}'),
+            trailing: a.status != 'قيد المراجعة' ? null : Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(icon: const Icon(Icons.check_circle, color: Colors.green), tooltip: 'موافقة وتمييز',
+                  onPressed: () => setState(() {
+                        a.status = 'مفعّل';
+                        final i = allRestaurants.indexWhere((r) => r.name == a.restaurantName);
+                        if (i >= 0) allRestaurants[i] = allRestaurants[i].copyWith(featured: true);
+                      })),
+              IconButton(icon: const Icon(Icons.cancel, color: Colors.red), tooltip: 'رفض',
+                  onPressed: () => setState(() => a.status = 'مرفوض')),
+            ]),
+          )),
+        _section('تمييز المطاعم المنشورة', Icons.workspace_premium_outlined),
+        for (final r in allRestaurants)
+          SwitchListTile(
+            title: Text(r.name),
+            subtitle: Text(r.featured ? 'إعلان مميز مفعّل' : 'نشر عادي'),
+            value: r.featured,
+            onChanged: (v) => setState(() {
+              final i = allRestaurants.indexOf(r);
+              allRestaurants[i] = r.copyWith(featured: v);
+            }),
+          ),
+        _section('الاشتراك والدفع', Icons.payments_outlined),
+        TextField(controller: _freeMonths, keyboardType: TextInputType.number,
+            decoration: _field('أشهر النشر المجاني')),
+        const SizedBox(height: 12),
+        TextField(controller: _price,
+            decoration: _field('سعر الاشتراك بعد الفترة المجانية', hint: 'مثال: ٢٥ ألف دينار شهرياً')),
+        const SizedBox(height: 12),
+        TextField(controller: _fb, decoration: _field('رابط فيسبوك الإدارة')),
+        const SizedBox(height: 12),
+        TextField(controller: _ig, decoration: _field('رابط إنستغرام الإدارة')),
+        const SizedBox(height: 14),
+        FilledButton.icon(
+          onPressed: () => setState(() {
+            subscriptionSettings.freeMonths = int.tryParse(_freeMonths.text.trim()) ?? 6;
+            subscriptionSettings.price = _price.text.trim();
+            subscriptionSettings.facebookUrl = _fb.text.trim();
+            subscriptionSettings.instagramUrl = _ig.text.trim();
+            ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('انحفظت إعدادات الاشتراك والدفع')));
+          }),
+          icon: const Icon(Icons.save_outlined),
+          label: const Text('حفظ الإعدادات'),
+          style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 14)),
+        ),
+        const SizedBox(height: 12),
+        const Text('ملاحظة: هاي اللوحة تجريبية محلياً حالياً؛ من نربط قاعدة بيانات وخدمة رسائل حقيقية، الرسائل والطلبات والاشتراكات تنحفظ وتوصلج من كل المستخدمين.',
+            style: TextStyle(height: 1.6)),
+      ]),
     );
   }
 }
