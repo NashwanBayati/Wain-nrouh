@@ -72,9 +72,36 @@ class WainNrouhApp extends StatelessWidget {
         ),
         chipTheme: ChipThemeData(
           backgroundColor: kCard,
-          selectedColor: kLightGold,
+          selectedColor: kGold,
           side: BorderSide(color: kGold),
           labelStyle: TextStyle(color: kInk),
+          secondaryLabelStyle: const TextStyle(color: Colors.black, fontWeight: FontWeight.w600),
+          checkmarkColor: Colors.black,
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black),
+        ),
+        segmentedButtonTheme: SegmentedButtonThemeData(
+          style: ButtonStyle(
+            backgroundColor: WidgetStateProperty.resolveWith((states) =>
+                states.contains(WidgetState.selected) ? kGold : null),
+            foregroundColor: WidgetStateProperty.resolveWith((states) =>
+                states.contains(WidgetState.selected) ? Colors.black : kInk),
+          ),
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          indicatorColor: kGold,
+          iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+              color: states.contains(WidgetState.selected) ? Colors.black : kMuted)),
+          labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+              color: states.contains(WidgetState.selected) ? Colors.black : kMuted,
+              fontWeight: states.contains(WidgetState.selected) ? FontWeight.bold : FontWeight.normal)),
+        ),
+        switchTheme: SwitchThemeData(
+          thumbColor: WidgetStateProperty.resolveWith((states) =>
+              states.contains(WidgetState.selected) ? Colors.black : null),
+          trackColor: WidgetStateProperty.resolveWith((states) =>
+              states.contains(WidgetState.selected) ? kGold : null),
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
@@ -385,7 +412,7 @@ class _HomeShellState extends State<HomeShell> {
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         backgroundColor: kCard,
-        indicatorColor: kLightGold,
+        indicatorColor: kGold,
         destinations: const [
           NavigationDestination(
               icon: Icon(Icons.home_outlined), label: 'الرئيسية'),
@@ -415,12 +442,12 @@ class DemoBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: kLightGold,
+        color: kGold,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: kGold),
       ),
       child: Text('مثال للعرض',
-          style: TextStyle(fontSize: 11, color: kDarkGold)),
+          style: const TextStyle(fontSize: 11, color: Colors.black, fontWeight: FontWeight.w600)),
     );
   }
 }
@@ -630,7 +657,7 @@ class _BigCard extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                     color: Colors.black)),
             Text(subtitle,
-                style: TextStyle(color: kMuted)),
+                style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w600)),
           ],
         ),
       ),
@@ -746,8 +773,8 @@ class RestaurantCard extends StatelessWidget {
       child: ListTile(
         contentPadding: const EdgeInsets.all(16),
         leading: CircleAvatar(
-          backgroundColor: kLightGold,
-          child: Icon(Icons.restaurant, color: kDarkGold),
+          backgroundColor: kGold,
+          child: const Icon(Icons.restaurant, color: Colors.black),
         ),
         title: Row(
           children: [
@@ -758,9 +785,9 @@ class RestaurantCard extends StatelessWidget {
             ),
             if (r.featured)
               Chip(
-                label: const Text('إعلان مميز', style: TextStyle(fontSize: 11)),
-                avatar: Icon(Icons.star, size: 14, color: kDarkGold),
-                backgroundColor: kLightGold,
+                label: const Text('إعلان مميز', style: TextStyle(fontSize: 11, color: Colors.black, fontWeight: FontWeight.w600)),
+                avatar: const Icon(Icons.star, size: 14, color: Colors.black),
+                backgroundColor: kGold,
                 side: BorderSide(color: kGold),
                 visualDensity: VisualDensity.compact,
               )
@@ -987,8 +1014,8 @@ class EveningCard extends StatelessWidget {
       child: ListTile(
         contentPadding: const EdgeInsets.all(16),
         leading: CircleAvatar(
-          backgroundColor: kLightGold,
-          child: Icon(Icons.nightlife, color: kDarkGold),
+          backgroundColor: kGold,
+          child: const Icon(Icons.nightlife, color: Colors.black),
         ),
         title: Row(
           children: [
@@ -1172,12 +1199,12 @@ class _AccountPageState extends State<AccountPage> {
           const SizedBox(height: 16),
           if (_accountType == 'صاحب مطعم') ...[
             Card(
-              color: kLightGold,
+              color: kGold,
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
                   'النشر مجاني أول ${subscriptionSettings.freeMonths} أشهر، وبعدها اشتراك: ${subscriptionSettings.price}.\n${subscriptionSettings.paymentNote}',
-                  style: const TextStyle(height: 1.6),
+                  style: const TextStyle(height: 1.6, color: Colors.black),
                 ),
               ),
             ),
