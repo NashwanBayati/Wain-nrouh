@@ -300,6 +300,7 @@ class _HomeShellState extends State<HomeShell> {
         onToggleRestaurant: _toggleRestaurant,
         onToggleEvening: _toggleEvening,
       ),
+      const AccountPage(),
     ];
 
     return Scaffold(
@@ -318,6 +319,8 @@ class _HomeShellState extends State<HomeShell> {
               icon: Icon(Icons.nightlife_outlined), label: 'الأمسيات'),
           NavigationDestination(
               icon: Icon(Icons.favorite_border), label: 'المفضلة'),
+          NavigationDestination(
+              icon: Icon(Icons.person_outline), label: 'حسابي'),
         ],
       ),
     );
@@ -981,6 +984,166 @@ class FavoritesPage extends StatelessWidget {
             isFavorite: true,
             onToggleFavorite: () => onToggleEvening(e.id),
           ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// الحساب: تصفح كضيف + تسجيل اختياري برقم الموبايل
+// ---------------------------------------------------------------------------
+
+class AccountPage extends StatefulWidget {
+  const AccountPage({super.key});
+
+  @override
+  State<AccountPage> createState() => _AccountPageState();
+}
+
+class _AccountPageState extends State<AccountPage> {
+  final _phoneController = TextEditingController();
+  final _codeController = TextEditingController();
+  bool _codeSent = false;
+  String? _signedInPhone;
+  String? _error;
+
+  @override
+  void dispose() {
+    _phoneController.dispose();
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  String get _normalizedPhone {
+    var phone = _phoneController.text.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (phone.startsWith('+964')) phone = '0${phone.substring(4)}';
+    if (phone.startsWith('964')) phone = '0${phone.substring(3)}';
+    return phone;
+  }
+
+  void _sendCode() {
+    final phone = _normalizedPhone;
+    if (!RegExp(r'^07[0-9]{9}$').hasMatch(phone)) {
+      setState(() => _error = 'دخلي رقم موبايل عراقي صحيح يبدي بـ 07');
+      return;
+    }
+    setState(() {
+      _error = null;
+      _codeSent = true;
+    });
+  }
+
+  void _verifyCode() {
+    // نسخة تجريبية للواجهة فقط؛ الربط الحقيقي يكون لاحقاً بخدمة OTP.
+    if (_codeController.text.trim() != '123456') {
+      setState(() => _error = 'رمز التحقق التجريبي هو 123456');
+      return;
+    }
+    setState(() {
+      _error = null;
+      _signedInPhone = _normalizedPhone;
+    });
+  }
+
+  void _signOut() => setState(() {
+        _signedInPhone = null;
+        _codeSent = false;
+        _codeController.clear();
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const Center(child: Logo(size: 96)),
+        const SizedBox(height: 16),
+        Text(
+          _signedInPhone == null ? 'أهلاً بيج كضيفة' : 'أهلاً بيج',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _signedInPhone == null
+              ? 'تكدرين تتصفحين المطاعم والأمسيات بدون حساب. التسجيل اختياري حتى تحفظين مفضلتج وتوصلك العروض.'
+              : 'مسجلة دخول برقم $_signedInPhone',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 16, height: 1.5),
+        ),
+        const SizedBox(height: 24),
+        if (_signedInPhone != null) ...[
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.verified_outlined, color: kDarkGold),
+              title: Text('حسابج مفعّل'),
+              subtitle: Text('المفضلة والعروض راح ترتبط بحسابج من نربط قاعدة البيانات.'),
+            ),
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: _signOut,
+            icon: const Icon(Icons.logout),
+            label: const Text('تسجيل الخروج'),
+          ),
+        ] else ...[
+          TextField(
+            controller: _phoneController,
+            keyboardType: TextInputType.phone,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(
+              labelText: 'رقم الموبايل',
+              hintText: '07xxxxxxxxx',
+              prefixIcon: Icon(Icons.phone_android_outlined),
+              border: OutlineInputBorder(),
+            ),
+          ),
+          if (_codeSent) ...[
+            const SizedBox(height: 14),
+            TextField(
+              controller: _codeController,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(
+                labelText: 'رمز التحقق',
+                hintText: '123456',
+                helperText: 'هاي نسخة تجريبية، والرمز للتجربة 123456',
+                prefixIcon: Icon(Icons.sms_outlined),
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 10),
+            Text(_error!, style: const TextStyle(color: Colors.red)),
+          ],
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            onPressed: _codeSent ? _verifyCode : _sendCode,
+            icon: Icon(_codeSent ? Icons.check : Icons.sms_outlined),
+            label: Text(_codeSent ? 'تأكيد الرمز والدخول' : 'إرسال رمز التحقق'),
+            style: FilledButton.styleFrom(
+              backgroundColor: kDarkGold,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 15),
+            ),
+          ),
+          if (_codeSent)
+            TextButton(
+              onPressed: () => setState(() {
+                _codeSent = false;
+                _codeController.clear();
+                _error = null;
+              }),
+              child: const Text('تغيير رقم الموبايل'),
+            ),
+          const SizedBox(height: 12),
+          const Text(
+            'ما راح نطلب تسجيل حتى تتصفحين. الحساب بس للمفضلة والحجز والتقييم والعروض.',
+            textAlign: TextAlign.center,
+          ),
+        ],
       ],
     );
   }
