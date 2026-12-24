@@ -72,36 +72,9 @@ class WainNrouhApp extends StatelessWidget {
         ),
         chipTheme: ChipThemeData(
           backgroundColor: kCard,
-          selectedColor: kGold,
+          selectedColor: kLightGold,
           side: BorderSide(color: kGold),
           labelStyle: TextStyle(color: kInk),
-          secondaryLabelStyle: const TextStyle(color: Colors.black, fontWeight: FontWeight.w600),
-          checkmarkColor: Colors.black,
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black),
-        ),
-        segmentedButtonTheme: SegmentedButtonThemeData(
-          style: ButtonStyle(
-            backgroundColor: WidgetStateProperty.resolveWith((states) =>
-                states.contains(WidgetState.selected) ? kGold : null),
-            foregroundColor: WidgetStateProperty.resolveWith((states) =>
-                states.contains(WidgetState.selected) ? Colors.black : kInk),
-          ),
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          indicatorColor: kGold,
-          iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-              color: states.contains(WidgetState.selected) ? Colors.black : kMuted)),
-          labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-              color: states.contains(WidgetState.selected) ? Colors.black : kMuted,
-              fontWeight: states.contains(WidgetState.selected) ? FontWeight.bold : FontWeight.normal)),
-        ),
-        switchTheme: SwitchThemeData(
-          thumbColor: WidgetStateProperty.resolveWith((states) =>
-              states.contains(WidgetState.selected) ? Colors.black : null),
-          trackColor: WidgetStateProperty.resolveWith((states) =>
-              states.contains(WidgetState.selected) ? kGold : null),
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
@@ -412,7 +385,7 @@ class _HomeShellState extends State<HomeShell> {
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         backgroundColor: kCard,
-        indicatorColor: kGold,
+        indicatorColor: kLightGold,
         destinations: const [
           NavigationDestination(
               icon: Icon(Icons.home_outlined), label: 'الرئيسية'),
@@ -442,12 +415,12 @@ class DemoBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: kGold,
+        color: kLightGold,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: kGold),
       ),
-      child: Text('مثال للعرض',
-          style: const TextStyle(fontSize: 11, color: Colors.black, fontWeight: FontWeight.w600)),
+      child: const Text('مثال للعرض',
+          style: TextStyle(fontSize: 11, color: kDarkGold)),
     );
   }
 }
@@ -657,7 +630,7 @@ class _BigCard extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                     color: Colors.black)),
             Text(subtitle,
-                style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w600)),
+                style: TextStyle(color: kMuted)),
           ],
         ),
       ),
@@ -708,11 +681,11 @@ class _RestaurantsPageState extends State<RestaurantsPage> {
       children: [
         const Text('وين ناكل؟',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-        Text('كل المطاعم المعروضة حاليًا أمثلة للعرض فقط.',
+        const Text('كل المطاعم المعروضة حاليًا أمثلة للعرض فقط.',
             style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         TextField(
-          decoration: InputDecoration(
+          decoration: const InputDecoration(
             hintText: 'ابحث هنا…',
             prefixIcon: Icon(Icons.search, color: kDarkGold),
           ),
@@ -773,8 +746,8 @@ class RestaurantCard extends StatelessWidget {
       child: ListTile(
         contentPadding: const EdgeInsets.all(16),
         leading: CircleAvatar(
-          backgroundColor: kGold,
-          child: const Icon(Icons.restaurant, color: Colors.black),
+          backgroundColor: kLightGold,
+          child: Icon(Icons.restaurant, color: kDarkGold),
         ),
         title: Row(
           children: [
@@ -785,9 +758,9 @@ class RestaurantCard extends StatelessWidget {
             ),
             if (r.featured)
               Chip(
-                label: const Text('إعلان مميز', style: TextStyle(fontSize: 11, color: Colors.black, fontWeight: FontWeight.w600)),
-                avatar: const Icon(Icons.star, size: 14, color: Colors.black),
-                backgroundColor: kGold,
+                label: const Text('إعلان مميز', style: TextStyle(fontSize: 11)),
+                avatar: Icon(Icons.star, size: 14, color: kDarkGold),
+                backgroundColor: kLightGold,
                 side: BorderSide(color: kGold),
                 visualDensity: VisualDensity.compact,
               )
@@ -974,7 +947,7 @@ class EveningsPage extends StatelessWidget {
       children: [
         const Text('أمسيات وفعاليات',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-        Text('كل الأمسيات المعروضة حاليًا أمثلة للعرض فقط.',
+        const Text('كل الأمسيات المعروضة حاليًا أمثلة للعرض فقط.',
             style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         for (final e in demoEvenings)
@@ -1014,8 +987,8 @@ class EveningCard extends StatelessWidget {
       child: ListTile(
         contentPadding: const EdgeInsets.all(16),
         leading: CircleAvatar(
-          backgroundColor: kGold,
-          child: const Icon(Icons.nightlife, color: Colors.black),
+          backgroundColor: kLightGold,
+          child: Icon(Icons.nightlife, color: kDarkGold),
         ),
         title: Row(
           children: [
@@ -1076,7 +1049,7 @@ class FavoritesPage extends StatelessWidget {
       children: [
         const Text('المفضلة',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-        Text('تنحفظ هنا خلال جلستك الحالية.',
+        const Text('تنحفظ هنا خلال جلستك الحالية.',
             style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         if (restaurants.isEmpty && evenings.isEmpty)
@@ -1199,12 +1172,12 @@ class _AccountPageState extends State<AccountPage> {
           const SizedBox(height: 16),
           if (_accountType == 'صاحب مطعم') ...[
             Card(
-              color: kGold,
+              color: kLightGold,
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
                   'النشر مجاني أول ${subscriptionSettings.freeMonths} أشهر، وبعدها اشتراك: ${subscriptionSettings.price}.\n${subscriptionSettings.paymentNote}',
-                  style: const TextStyle(height: 1.6, color: Colors.black),
+                  style: const TextStyle(height: 1.6),
                 ),
               ),
             ),
@@ -1605,7 +1578,7 @@ class _AdminPageState extends State<AdminPage> {
           style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 14)),
         ),
         const SizedBox(height: 12),
-        const Text('ملاحظة: هاي اللوحة تجريبية محلياً حالياً؛ من نربط قاعدة بيانات وخدمة رسائل حقيقية، الرسائل والطلبات والاشتراكات تنحفظ وتوصلك من كل المستخدمين.',
+        const Text('ملاحظة: هاي اللوحة تجريبية محلياً حالياً؛ من نربط قاعدة بيانات وخدمة رسائل حقيقية، الرسائل والطلبات والاشتراكات تنحفظ وتوصلج من كل المستخدمين.',
             style: TextStyle(height: 1.6)),
       ]),
     );
