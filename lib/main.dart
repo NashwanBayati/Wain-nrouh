@@ -268,7 +268,7 @@ const List<Evening> demoEvenings = [
     id: 'e1',
     title: 'أمسية موسيقية (مثال للعرض)',
     place: 'مطعم المثال العراقي',
-    dateLabel: 'الجمعة القادمة',
+    dateLabel: 'الكمعة القادمة',
     timeLabel: '19:00 – 22:00',
     type: 'موسيقى وعشاء',
     description: 'مثال: أمسية عود مع عشاء شرقي. الحجز بالتواصل مع المكان.',
@@ -465,7 +465,7 @@ class DemoBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: kGold),
       ),
-      child: Text('مثال للعرض',
+      child: const Text('مثال للعرض',
           style: TextStyle(fontSize: 11, color: kDarkGold)),
     );
   }
@@ -588,8 +588,8 @@ class HomePage extends StatelessWidget {
             if (!context.mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                 content: Text(ok
-                    ? 'تم تحديد موقعج، راح نرتب الأماكن الأقرب إليج أولاً'
-                    : 'ما كدرنا نحدد الموقع، فعّلي إذن الموقع من المتصفح')));
+                    ? 'تم تحديد موقعك، راح نرتب الأماكن الأقرب إليك أولاً'
+                    : 'ما كدرنا نحدد الموقع، فعّل إذن الموقع من المتصفح')));
             onOpenRestaurants();
           },
           icon: const Icon(Icons.my_location_outlined),
@@ -616,6 +616,26 @@ class HomePage extends StatelessWidget {
                 onTap: onOpenEvenings,
               ),
             ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: _BigCard(
+              icon: Icons.account_balance_outlined,
+              title: 'أماكن تاريخية',
+              subtitle: '٢٠ مكاناً من كل العراق',
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const HistoricalPlacesPage())),
+            )),
+            const SizedBox(width: 12),
+            Expanded(child: _BigCard(
+              icon: Icons.map_outlined,
+              title: 'الخريطة',
+              subtitle: 'الأماكن القريبة منك',
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const MapPage())),
+            )),
           ],
         ),
         const SizedBox(height: 16),
@@ -690,7 +710,7 @@ class _BigCard extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                     color: Colors.black)),
             Text(subtitle,
-                style: const TextStyle(color: Colors.black)),
+                style: TextStyle(color: kMuted)),
           ],
         ),
       ),
@@ -741,11 +761,11 @@ class _RestaurantsPageState extends State<RestaurantsPage> {
       children: [
         const Text('وين ناكل؟',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-        Text('كل المطاعم المعروضة حاليًا أمثلة للعرض فقط.',
+        const Text('كل المطاعم المعروضة حاليًا أمثلة للعرض فقط.',
             style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         TextField(
-          decoration: InputDecoration(
+          decoration: const InputDecoration(
             hintText: 'ابحث هنا…',
             prefixIcon: Icon(Icons.search, color: kDarkGold),
           ),
@@ -941,7 +961,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
           _InfoRow(Icons.restaurant_menu, 'نوع الأكل', r.cuisine),
           _InfoRow(Icons.place_outlined, 'الموقع', r.area),
           if (distanceKm(r) != null)
-            _InfoRow(Icons.my_location_outlined, 'يبعد عنج', '${distanceKm(r)!.toStringAsFixed(1)} كم'),
+            _InfoRow(Icons.my_location_outlined, 'يبعد عنك', '${distanceKm(r)!.toStringAsFixed(1)} كم'),
           _InfoRow(Icons.payments_outlined, 'مستوى الأسعار', r.priceLevel),
           _InfoRow(Icons.delivery_dining_outlined, 'التوصيل',
               r.hasDelivery ? 'متوفر' : 'غير متوفر'),
@@ -1021,7 +1041,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
                 onPressed: () async {
                   if (FirebaseService.currentUser == null) {
                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                        content: Text('سجلي دخول برقم الموبايل حتى تسوين لايك')));
+                        content: Text('سجّل دخول برقم الموبايل حتى تسوي لايك')));
                     return;
                   }
                   setState(() { _liked = !_liked; _likeCount += _liked ? 1 : -1; });
@@ -1037,7 +1057,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           if (_comments.isEmpty)
-            const Text('بعد ماكو تعليقات، كوني أول من يعلّق.'),
+            const Text('بعد ماكو تعليقات، كن أول من يعلّق.'),
           for (final c in _comments)
             Card(child: ListTile(
               leading: Icon(Icons.person_outline, color: kDarkGold),
@@ -1049,8 +1069,8 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
               Expanded(
                 child: TextField(
                   controller: _commentController,
-                  decoration: InputDecoration(
-                    hintText: 'اكتبي تعليقج…',
+                  decoration: const InputDecoration(
+                    hintText: 'اكتب تعليقك…',
                     border: OutlineInputBorder(),
                   ),
                 ),
@@ -1064,7 +1084,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
                   if (text.isEmpty) return;
                   if (FirebaseService.currentUser == null) {
                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                        content: Text('سجلي دخول برقم الموبايل حتى تعلّقين')));
+                        content: Text('سجّل دخول برقم الموبايل حتى تعلّق')));
                     return;
                   }
                   final ok = await FirebaseServiceExtras.addComment(r.id, text);
@@ -1073,7 +1093,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
                     setState(() { _comments.insert(0, text); _commentController.clear(); });
                   } else {
                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                        content: Text('ما انحفظ التعليق، حاولي مرة ثانية')));
+                        content: Text('ما انحفظ التعليق، حاول مرة ثانية')));
                   }
                 },
                 icon: const Icon(Icons.send_outlined),
@@ -1131,7 +1151,7 @@ class EveningsPage extends StatelessWidget {
       children: [
         const Text('أمسيات وفعاليات',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-        Text('كل الأمسيات المعروضة حاليًا أمثلة للعرض فقط.',
+        const Text('كل الأمسيات المعروضة حاليًا أمثلة للعرض فقط.',
             style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         for (final e in demoEvenings)
@@ -1233,7 +1253,7 @@ class FavoritesPage extends StatelessWidget {
       children: [
         const Text('المفضلة',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-        Text('تنحفظ هنا خلال جلستك الحالية.',
+        const Text('تنحفظ هنا خلال جلستك الحالية.',
             style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         if (restaurants.isEmpty && evenings.isEmpty)
@@ -1309,7 +1329,7 @@ class _AccountPageState extends State<AccountPage> {
   Future<void> _sendCode() async {
     final phone = _normalizedPhone;
     if (!RegExp(r'^07[0-9]{9}$').hasMatch(phone)) {
-      setState(() => _error = 'دخلي رقم موبايل عراقي صحيح يبدي بـ 07');
+      setState(() => _error = 'دخّل رقم موبايل عراقي صحيح يبدي بـ 07');
       return;
     }
     setState(() { _busy = true; _error = null; });
@@ -1329,7 +1349,7 @@ class _AccountPageState extends State<AccountPage> {
 
   Future<void> _verifyCode() async {
     if (_verificationId == null) {
-      setState(() => _error = 'اطلبي رمز التحقق أولاً');
+      setState(() => _error = 'اطلب رمز التحقق أولاً');
       return;
     }
     setState(() { _busy = true; _error = null; });
@@ -1338,7 +1358,7 @@ class _AccountPageState extends State<AccountPage> {
       await _afterSignIn();
     } catch (_) {
       if (!mounted) return;
-      setState(() { _busy = false; _error = 'الرمز غير صحيح أو منتهي، حاولي مرة ثانية'; });
+      setState(() { _busy = false; _error = 'الرمز غير صحيح أو منتهي، حاول مرة ثانية'; });
     }
   }
 
@@ -1376,8 +1396,8 @@ class _AccountPageState extends State<AccountPage> {
           Card(
             child: ListTile(
               leading: Icon(Icons.verified_outlined, color: kDarkGold),
-              title: Text('حسابج مفعّل'),
-              subtitle: Text('المفضلة والعروض راح ترتبط بحسابج من نربط قاعدة البيانات.'),
+              title: Text('حسابك مفعّل'),
+              subtitle: Text('المفضلة والعروض راح ترتبط بحسابك من نربط قاعدة البيانات.'),
             ),
           ),
           const SizedBox(height: 16),
@@ -1434,7 +1454,7 @@ class _AccountPageState extends State<AccountPage> {
             controller: _phoneController,
             keyboardType: TextInputType.phone,
             textDirection: TextDirection.ltr,
-            decoration: InputDecoration(
+            decoration: const InputDecoration(
               labelText: 'رقم الموبايل',
               hintText: '07xxxxxxxxx',
               prefixIcon: Icon(Icons.phone_android_outlined),
@@ -1448,10 +1468,10 @@ class _AccountPageState extends State<AccountPage> {
               keyboardType: TextInputType.number,
               maxLength: 6,
               textDirection: TextDirection.ltr,
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 labelText: 'رمز التحقق',
                 hintText: '------',
-                helperText: 'الرمز يوصلك برسالة SMS على رقمج',
+                helperText: 'الرمز يوصلك برسالة SMS على رقمك',
                 prefixIcon: Icon(Icons.sms_outlined),
                 border: OutlineInputBorder(),
               ),
@@ -1570,7 +1590,7 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
   @override Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('نشر مطعم')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
-          Text('النشر مجاني أول ${subscriptionSettings.freeMonths} أشهر. طلبج يروح للإدارة للمراجعة قبل ما يظهر بالتطبيق.',
+          Text('النشر مجاني أول ${subscriptionSettings.freeMonths} أشهر. طلبك يروح للإدارة للمراجعة قبل ما يظهر بالتطبيق.',
               style: const TextStyle(height: 1.6)),
           const SizedBox(height: 16),
           TextField(controller: _name, decoration: _field('اسم المطعم')),
@@ -1621,7 +1641,7 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
             onPressed: () {
               if (_name.text.trim().isEmpty || _area.text.trim().isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('دخلي اسم المطعم والمنطقة على الأقل')));
+                    const SnackBar(content: Text('دخّل اسم المطعم والمنطقة على الأقل')));
                 return;
               }
               restaurantSubmissions.insert(0, RestaurantSubmission(
@@ -1675,7 +1695,7 @@ class _RequestAdPageState extends State<RequestAdPage> {
   @override Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('إعلان مميز / مدفوع')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
-          const Text('الإعلان المميز يخلي مطعمج يظهر أول القائمة ويا علامة «إعلان مميز». الدفع والاتفاق يكون بالتواصل ويا الإدارة.',
+          const Text('الإعلان المميز يخلي مطعمك يظهر أول القائمة ويا علامة «إعلان مميز». الدفع والاتفاق يكون بالتواصل ويا الإدارة.',
               style: TextStyle(height: 1.6)),
           const SizedBox(height: 16),
           TextField(controller: _name, decoration: _field('اسم المطعم')),
@@ -1820,7 +1840,7 @@ class _AdminPageState extends State<AdminPage> {
             }),
           ),
         _section('الأماكن التاريخية', Icons.account_balance_outlined),
-        Text('عدد الأماكن التاريخية: ${allHistoricalPlaces.length} — تكدر تضيف مكاناً جديداً أو تعدل الموجود من هنا، وينحفظ بقاعدة البيانات.'),
+        Text('عدد الأماكن التاريخية: ${allHistoricalPlaces.length} — تكدر تضيف مكاناً جديداً أو تعدّل الموجود من هنا، وينحفظ بقاعدة البيانات.'),
         const SizedBox(height: 10),
         FilledButton.icon(
           onPressed: () => Navigator.push(context,
@@ -1885,7 +1905,7 @@ class _RatingStarsState extends State<_RatingStars> {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const Text('قيّمي المكان: ', style: TextStyle(fontWeight: FontWeight.bold)),
+        const Text('قيّم المكان: ', style: TextStyle(fontWeight: FontWeight.bold)),
         for (var i = 1; i <= 5; i++)
           IconButton(
             visualDensity: VisualDensity.compact,
@@ -1893,7 +1913,7 @@ class _RatingStarsState extends State<_RatingStars> {
             onPressed: () async {
               if (FirebaseService.currentUser == null) {
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                    content: Text('سجلي دخول برقم الموبايل حتى تقيّمين')));
+                    content: Text('سجّل دخول برقم الموبايل حتى تقيّم')));
                 return;
               }
               setState(() => _mine = i);
@@ -2114,7 +2134,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
           : _items.isEmpty
               ? const Center(child: Padding(
                   padding: EdgeInsets.all(24),
-                  child: Text('بعد ماكو إشعارات. العروض والأمسيات القريبة منج راح تظهر هنا.',
+                  child: Text('بعد ماكو إشعارات. العروض والأمسيات القريبة منك راح تظهر هنا.',
                       textAlign: TextAlign.center)))
               : ListView.builder(
                   padding: const EdgeInsets.all(16),
@@ -2173,7 +2193,7 @@ class _AdminHistoricalFormPageState extends State<AdminHistoricalFormPage> {
                 padding: const EdgeInsets.symmetric(vertical: 14)),
             onPressed: () async {
               if (_name.text.trim().isEmpty) {
-                _done(context, 'دخلي اسم المكان أولاً');
+                _done(context, 'دخّل اسم المكان أولاً');
                 return;
               }
               final place = HistoricalPlace(
