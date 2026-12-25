@@ -3,13 +3,25 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart' as ll;
+import 'package:url_launcher/url_launcher.dart';
 
+import 'historical_places.dart';
+
+import 'firebase_service.dart';
 import 'logo_data.dart';
 
 /// «وين نروح» — دليل مطاعم وأماكن وأمسيات.
 /// النسخة الأساسية: بيانات تجريبية موسومة بوضوح، تُستبدل لاحقًا ببيانات حقيقية
 /// من لوحة إدارة / قاعدة بيانات.
-void main() => runApp(const WainNrouhApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await FirebaseService.init();
+  runApp(const WainNrouhApp());
+}
 
 // ثيم صباحي وليلي، والذهبي يلمع بالاثنين
 final ValueNotifier<ThemeMode> appThemeMode = ValueNotifier(ThemeMode.dark);
@@ -72,36 +84,9 @@ class WainNrouhApp extends StatelessWidget {
         ),
         chipTheme: ChipThemeData(
           backgroundColor: kCard,
-          selectedColor: kGold,
+          selectedColor: kLightGold,
           side: BorderSide(color: kGold),
           labelStyle: TextStyle(color: kInk),
-          secondaryLabelStyle: const TextStyle(color: Colors.black, fontWeight: FontWeight.w600),
-          checkmarkColor: Colors.black,
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black),
-        ),
-        segmentedButtonTheme: SegmentedButtonThemeData(
-          style: ButtonStyle(
-            backgroundColor: WidgetStateProperty.resolveWith((states) =>
-                states.contains(WidgetState.selected) ? kGold : null),
-            foregroundColor: WidgetStateProperty.resolveWith((states) =>
-                states.contains(WidgetState.selected) ? Colors.black : kInk),
-          ),
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          indicatorColor: kGold,
-          iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-              color: states.contains(WidgetState.selected) ? Colors.black : kMuted)),
-          labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-              color: states.contains(WidgetState.selected) ? Colors.black : kMuted,
-              fontWeight: states.contains(WidgetState.selected) ? FontWeight.bold : FontWeight.normal)),
-        ),
-        switchTheme: SwitchThemeData(
-          thumbColor: WidgetStateProperty.resolveWith((states) =>
-              states.contains(WidgetState.selected) ? Colors.black : null),
-          trackColor: WidgetStateProperty.resolveWith((states) =>
-              states.contains(WidgetState.selected) ? kGold : null),
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
@@ -152,6 +137,9 @@ class Restaurant {
     required this.menu,
     required this.tags,
     this.featured = false,
+    this.lat,
+    this.lng,
+    this.photoUrl,
   });
 
   final String id;
@@ -167,6 +155,9 @@ class Restaurant {
   final List<MenuItem> menu;
   final List<String> tags;
   final bool featured;
+  final double? lat;
+  final double? lng;
+  final String? photoUrl;
 
   Restaurant copyWith({bool? featured}) => Restaurant(
         id: id, name: name, cuisine: cuisine, area: area,
@@ -174,6 +165,7 @@ class Restaurant {
         hasDelivery: hasDelivery, familyFriendly: familyFriendly,
         hours: hours, phone: phone, menu: menu, tags: tags,
         featured: featured ?? this.featured,
+        lat: lat, lng: lng, photoUrl: photoUrl,
       );
 }
 
@@ -214,7 +206,7 @@ const List<Restaurant> demoRestaurants = [
       MenuItem('دولمة (مثال)', '—'),
       MenuItem('تشريب لحم (مثال)', '—'),
     ],
-    tags: ['عراقي', 'عائلي', 'توصيل'],
+    tags: ['عراقي', 'عائلي', 'توصيل'], lat: 33.3152, lng: 44.3661,
   ),
   Restaurant(
     id: 'r2',
@@ -232,7 +224,7 @@ const List<Restaurant> demoRestaurants = [
       MenuItem('كباب حلبي (مثال)', '—'),
       MenuItem('كنافة (مثال)', '—'),
     ],
-    tags: ['شرقي', 'عائلي'],
+    tags: ['شرقي', 'عائلي'], lat: 33.3250, lng: 44.3800,
   ),
   Restaurant(
     id: 'r3',
@@ -249,7 +241,7 @@ const List<Restaurant> demoRestaurants = [
       MenuItem('قهوة عربية (مثال)', '—'),
       MenuItem('كيك اليوم (مثال)', '—'),
     ],
-    tags: ['كافيه', 'توصيل', 'هادئ'],
+    tags: ['كافيه', 'توصيل', 'هادئ'], lat: 33.3050, lng: 44.3500,
   ),
   Restaurant(
     id: 'r4',
@@ -267,7 +259,7 @@ const List<Restaurant> demoRestaurants = [
       MenuItem('باستا (مثال)', '—'),
       MenuItem('وجبة أطفال (مثال)', '—'),
     ],
-    tags: ['عائلي', 'توصيل'],
+    tags: ['عائلي', 'توصيل'], lat: 33.3400, lng: 44.4000,
   ),
 ];
 
@@ -304,6 +296,33 @@ const List<Evening> demoEvenings = [
 
 // بيانات قابلة للإدارة من لوحة الأدمن (تجريبية محلياً قبل ربط قاعدة بيانات)
 final List<Restaurant> allRestaurants = List.of(demoRestaurants);
+
+// موقع المستخدم الحالي (بإذنه) حتى نرتب الأقرب إليه
+double? userLat;
+double? userLng;
+
+double? distanceKm(Restaurant r) {
+  if (userLat == null || userLng == null || r.lat == null || r.lng == null) return null;
+  return Geolocator.distanceBetween(userLat!, userLng!, r.lat!, r.lng!) / 1000;
+}
+
+Future<bool> requestUserLocation() async {
+  try {
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) return false;
+    final pos = await Geolocator.getCurrentPosition();
+    userLat = pos.latitude;
+    userLng = pos.longitude;
+    FirebaseServiceExtras.saveUserLocation(pos.latitude, pos.longitude);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
 
 class AdminMessage {
   AdminMessage(this.from, this.phone, this.text, {this.read = false});
@@ -412,7 +431,7 @@ class _HomeShellState extends State<HomeShell> {
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         backgroundColor: kCard,
-        indicatorColor: kGold,
+        indicatorColor: kLightGold,
         destinations: const [
           NavigationDestination(
               icon: Icon(Icons.home_outlined), label: 'الرئيسية'),
@@ -442,12 +461,12 @@ class DemoBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: kGold,
+        color: kLightGold,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: kGold),
       ),
-      child: Text('مثال للعرض',
-          style: const TextStyle(fontSize: 11, color: Colors.black, fontWeight: FontWeight.w600)),
+      child: const Text('مثال للعرض',
+          style: TextStyle(fontSize: 11, color: kDarkGold)),
     );
   }
 }
@@ -542,8 +561,7 @@ class HomePage extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       children: [
         const Align(alignment: AlignmentDirectional.centerEnd, child: ThemeToggle()),
-        const Center(child: Logo(size: 140)),
-        const SizedBox(height: 8),
+        const SizedBox(height: 24),
         Center(
           child: Text('وين نروح؟',
               style: TextStyle(
@@ -562,6 +580,21 @@ class HomePage extends StatelessWidget {
             prefixIcon: Icon(Icons.search, color: kDarkGold),
           ),
           onSubmitted: (_) => onOpenRestaurants(),
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () async {
+            final ok = await requestUserLocation();
+            if (!context.mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text(ok
+                    ? 'تم تحديد موقعج، راح نرتب الأماكن الأقرب إليج أولاً'
+                    : 'ما كدرنا نحدد الموقع، فعّلي إذن الموقع من المتصفح')));
+            onOpenRestaurants();
+          },
+          icon: const Icon(Icons.my_location_outlined),
+          label: const Text('حدد موقعي واعرض الأقرب إلي'),
+          style: OutlinedButton.styleFrom(foregroundColor: kDarkGold, side: BorderSide(color: kGold)),
         ),
         const SizedBox(height: 20),
         Row(
@@ -657,7 +690,7 @@ class _BigCard extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                     color: Colors.black)),
             Text(subtitle,
-                style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w600)),
+                style: const TextStyle(color: Colors.black)),
           ],
         ),
       ),
@@ -690,7 +723,7 @@ class _RestaurantsPageState extends State<RestaurantsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final results = ([...allRestaurants]..sort((a,b)=>(b.featured?1:0).compareTo(a.featured?1:0))).where((r) {
+    final results = ([...allRestaurants]..sort((a,b){ final f=(b.featured?1:0).compareTo(a.featured?1:0); if(f!=0) return f; final da=distanceKm(a)??1e9; final db=distanceKm(b)??1e9; return da.compareTo(db); })).where((r) {
       final matchesFilter = _filter == 'الكل' ||
           r.cuisine == _filter ||
           r.tags.contains(_filter);
@@ -708,11 +741,11 @@ class _RestaurantsPageState extends State<RestaurantsPage> {
       children: [
         const Text('وين ناكل؟',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-        Text('كل المطاعم المعروضة حاليًا أمثلة للعرض فقط.',
+        const Text('كل المطاعم المعروضة حاليًا أمثلة للعرض فقط.',
             style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         TextField(
-          decoration: InputDecoration(
+          decoration: const InputDecoration(
             hintText: 'ابحث هنا…',
             prefixIcon: Icon(Icons.search, color: kDarkGold),
           ),
@@ -772,10 +805,14 @@ class RestaurantCard extends StatelessWidget {
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.all(16),
-        leading: CircleAvatar(
-          backgroundColor: kGold,
-          child: const Icon(Icons.restaurant, color: Colors.black),
-        ),
+        leading: r.photoUrl != null
+            ? ClipRRect(borderRadius: BorderRadius.circular(12),
+                child: Image.network(r.photoUrl!, width: 52, height: 52, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const Icon(Icons.restaurant, color: kGold)))
+            : CircleAvatar(
+                backgroundColor: kLightGold,
+                child: Icon(Icons.restaurant, color: kDarkGold),
+              ),
         title: Row(
           children: [
             Expanded(
@@ -785,9 +822,9 @@ class RestaurantCard extends StatelessWidget {
             ),
             if (r.featured)
               Chip(
-                label: const Text('إعلان مميز', style: TextStyle(fontSize: 11, color: Colors.black, fontWeight: FontWeight.w600)),
-                avatar: const Icon(Icons.star, size: 14, color: Colors.black),
-                backgroundColor: kGold,
+                label: const Text('إعلان مميز', style: TextStyle(fontSize: 11)),
+                avatar: Icon(Icons.star, size: 14, color: kDarkGold),
+                backgroundColor: kLightGold,
                 side: BorderSide(color: kGold),
                 visualDensity: VisualDensity.compact,
               )
@@ -799,7 +836,8 @@ class RestaurantCard extends StatelessWidget {
           padding: const EdgeInsets.only(top: 6),
           child: Text(
             '${r.cuisine} • ${r.area}\nالأسعار: ${r.priceLevel} • '
-            '${r.hasDelivery ? 'بيه توصيل' : 'بدون توصيل'}',
+            '${r.hasDelivery ? 'بيه توصيل' : 'بدون توصيل'}'
+            '${distanceKm(r) != null ? ' • يبعد ${distanceKm(r)!.toStringAsFixed(1)} كم' : ''}',
             style: TextStyle(color: kMuted, height: 1.5),
           ),
         ),
@@ -843,6 +881,26 @@ class RestaurantDetailPage extends StatefulWidget {
 
 class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
   late bool _isFavorite = widget.isFavorite;
+  bool _liked = false;
+  int _likeCount = 0;
+  final List<String> _comments = [];
+  final _commentController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSocial();
+  }
+
+  Future<void> _loadSocial() async {
+    final comments = await FirebaseServiceExtras.loadComments(widget.restaurant.id);
+    final count = await FirebaseServiceExtras.likeCount(widget.restaurant.id);
+    if (!mounted) return;
+    setState(() { _comments.addAll(comments); _likeCount = count; });
+  }
+
+  @override
+  void dispose() { _commentController.dispose(); super.dispose(); }
 
   void _toggle() {
     setState(() => _isFavorite = !_isFavorite);
@@ -857,7 +915,12 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          const Center(child: Logo(size: 110)),
+          if (r.photoUrl != null)
+            ClipRRect(borderRadius: BorderRadius.circular(20),
+                child: Image.network(r.photoUrl!, height: 220, width: double.infinity, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const Center(child: Logo(size: 110))))
+          else
+            const Center(child: Logo(size: 110)),
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -877,6 +940,8 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
           const SizedBox(height: 20),
           _InfoRow(Icons.restaurant_menu, 'نوع الأكل', r.cuisine),
           _InfoRow(Icons.place_outlined, 'الموقع', r.area),
+          if (distanceKm(r) != null)
+            _InfoRow(Icons.my_location_outlined, 'يبعد عنج', '${distanceKm(r)!.toStringAsFixed(1)} كم'),
           _InfoRow(Icons.payments_outlined, 'مستوى الأسعار', r.priceLevel),
           _InfoRow(Icons.delivery_dining_outlined, 'التوصيل',
               r.hasDelivery ? 'متوفر' : 'غير متوفر'),
@@ -921,6 +986,98 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
                 icon: Icon(
                     _isFavorite ? Icons.favorite : Icons.favorite_border),
                 label: const Text('المفضلة'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _RatingStars(restaurantId: r.id),
+          const SizedBox(height: 8),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            if (r.lat != null && r.lng != null)
+              OutlinedButton.icon(
+                onPressed: () => launchUrl(Uri.parse(
+                    'https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}'),
+                    mode: LaunchMode.externalApplication),
+                icon: const Icon(Icons.directions_outlined),
+                label: const Text('الاتجاهات'),
+                style: OutlinedButton.styleFrom(foregroundColor: kDarkGold, side: BorderSide(color: kGold)),
+              ),
+            OutlinedButton.icon(
+              onPressed: () => launchUrl(Uri.parse(
+                  'https://wa.me/${r.phone.replaceAll(RegExp(r'[^0-9]'), '')}'),
+                  mode: LaunchMode.externalApplication),
+              icon: const Icon(Icons.chat_outlined),
+              label: const Text('واتساب'),
+              style: OutlinedButton.styleFrom(foregroundColor: kDarkGold, side: BorderSide(color: kGold)),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                    foregroundColor: kDarkGold,
+                    side: BorderSide(color: kGold)),
+                onPressed: () async {
+                  if (FirebaseService.currentUser == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('سجلي دخول برقم الموبايل حتى تسوين لايك')));
+                    return;
+                  }
+                  setState(() { _liked = !_liked; _likeCount += _liked ? 1 : -1; });
+                  await FirebaseServiceExtras.toggleLike(r.id, _liked);
+                },
+                icon: Icon(_liked ? Icons.thumb_up : Icons.thumb_up_outlined),
+                label: Text('لايك ($_likeCount)'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          const Text('التعليقات',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          if (_comments.isEmpty)
+            const Text('بعد ماكو تعليقات، كوني أول من يعلّق.'),
+          for (final c in _comments)
+            Card(child: ListTile(
+              leading: Icon(Icons.person_outline, color: kDarkGold),
+              title: Text(c),
+            )),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _commentController,
+                  decoration: const InputDecoration(
+                    hintText: 'اكتبي تعليقج…',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                    backgroundColor: kGold, foregroundColor: Colors.black),
+                onPressed: () async {
+                  final text = _commentController.text.trim();
+                  if (text.isEmpty) return;
+                  if (FirebaseService.currentUser == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('سجلي دخول برقم الموبايل حتى تعلّقين')));
+                    return;
+                  }
+                  final ok = await FirebaseServiceExtras.addComment(r.id, text);
+                  if (!mounted) return;
+                  if (ok) {
+                    setState(() { _comments.insert(0, text); _commentController.clear(); });
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('ما انحفظ التعليق، حاولي مرة ثانية')));
+                  }
+                },
+                icon: const Icon(Icons.send_outlined),
+                label: const Text('نشر'),
               ),
             ],
           ),
@@ -974,7 +1131,7 @@ class EveningsPage extends StatelessWidget {
       children: [
         const Text('أمسيات وفعاليات',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-        Text('كل الأمسيات المعروضة حاليًا أمثلة للعرض فقط.',
+        const Text('كل الأمسيات المعروضة حاليًا أمثلة للعرض فقط.',
             style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         for (final e in demoEvenings)
@@ -1014,8 +1171,8 @@ class EveningCard extends StatelessWidget {
       child: ListTile(
         contentPadding: const EdgeInsets.all(16),
         leading: CircleAvatar(
-          backgroundColor: kGold,
-          child: const Icon(Icons.nightlife, color: Colors.black),
+          backgroundColor: kLightGold,
+          child: Icon(Icons.nightlife, color: kDarkGold),
         ),
         title: Row(
           children: [
@@ -1076,7 +1233,7 @@ class FavoritesPage extends StatelessWidget {
       children: [
         const Text('المفضلة',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-        Text('تنحفظ هنا خلال جلستك الحالية.',
+        const Text('تنحفظ هنا خلال جلستك الحالية.',
             style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         if (restaurants.isEmpty && evenings.isEmpty)
@@ -1120,6 +1277,8 @@ class _AccountPageState extends State<AccountPage> {
   String? _signedInPhone;
   String? _error;
   String _accountType = 'زائر'; // زائر أو صاحب مطعم
+  String? _verificationId;
+  bool _busy = false;
 
   @override
   void dispose() {
@@ -1135,35 +1294,62 @@ class _AccountPageState extends State<AccountPage> {
     return phone;
   }
 
-  void _sendCode() {
+  Future<void> _afterSignIn() async {
+    final type = _accountType == 'صاحب مطعم' ? 'owner' : 'visitor';
+    final saved = await FirebaseService.ensureUserProfile(_normalizedPhone, type);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = null;
+      _signedInPhone = _normalizedPhone;
+      _accountType = saved == 'owner' ? 'صاحب مطعم' : 'زائر';
+    });
+  }
+
+  Future<void> _sendCode() async {
     final phone = _normalizedPhone;
     if (!RegExp(r'^07[0-9]{9}$').hasMatch(phone)) {
       setState(() => _error = 'دخلي رقم موبايل عراقي صحيح يبدي بـ 07');
       return;
     }
-    setState(() {
-      _error = null;
-      _codeSent = true;
-    });
+    setState(() { _busy = true; _error = null; });
+    await FirebaseService.sendOtp(
+      '+964${phone.substring(1)}',
+      onCodeSent: (id) {
+        if (!mounted) return;
+        setState(() { _busy = false; _verificationId = id; _codeSent = true; });
+      },
+      onError: (e) {
+        if (!mounted) return;
+        setState(() { _busy = false; _error = 'ما وصل الرمز: $e'; });
+      },
+      onAutoVerified: (_) => _afterSignIn(),
+    );
   }
 
-  void _verifyCode() {
-    // نسخة تجريبية للواجهة فقط؛ الربط الحقيقي يكون لاحقاً بخدمة OTP.
-    if (_codeController.text.trim() != '123456') {
-      setState(() => _error = 'رمز التحقق التجريبي هو 123456');
+  Future<void> _verifyCode() async {
+    if (_verificationId == null) {
+      setState(() => _error = 'اطلبي رمز التحقق أولاً');
       return;
     }
-    setState(() {
-      _error = null;
-      _signedInPhone = _normalizedPhone;
-    });
+    setState(() { _busy = true; _error = null; });
+    try {
+      await FirebaseService.verifyOtp(_verificationId!, _codeController.text.trim());
+      await _afterSignIn();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() { _busy = false; _error = 'الرمز غير صحيح أو منتهي، حاولي مرة ثانية'; });
+    }
   }
 
-  void _signOut() => setState(() {
+  void _signOut() {
+    FirebaseServiceExtras.signOut();
+    setState(() {
         _signedInPhone = null;
         _codeSent = false;
         _codeController.clear();
       });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1190,8 +1376,8 @@ class _AccountPageState extends State<AccountPage> {
           Card(
             child: ListTile(
               leading: Icon(Icons.verified_outlined, color: kDarkGold),
-              title: Text('حسابك مفعّل'),
-              subtitle: Text('المفضلة والعروض راح ترتبط بحسابك من نربط قاعدة البيانات.'),
+              title: Text('حسابج مفعّل'),
+              subtitle: Text('المفضلة والعروض راح ترتبط بحسابج من نربط قاعدة البيانات.'),
             ),
           ),
           const SizedBox(height: 16),
@@ -1199,12 +1385,12 @@ class _AccountPageState extends State<AccountPage> {
           const SizedBox(height: 16),
           if (_accountType == 'صاحب مطعم') ...[
             Card(
-              color: kGold,
+              color: kLightGold,
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
                   'النشر مجاني أول ${subscriptionSettings.freeMonths} أشهر، وبعدها اشتراك: ${subscriptionSettings.price}.\n${subscriptionSettings.paymentNote}',
-                  style: const TextStyle(height: 1.6, color: Colors.black),
+                  style: const TextStyle(height: 1.6),
                 ),
               ),
             ),
@@ -1264,8 +1450,8 @@ class _AccountPageState extends State<AccountPage> {
               textDirection: TextDirection.ltr,
               decoration: const InputDecoration(
                 labelText: 'رمز التحقق',
-                hintText: '123456',
-                helperText: 'هاي نسخة تجريبية، والرمز للتجربة 123456',
+                hintText: '------',
+                helperText: 'الرمز يوصلك برسالة SMS على رقمج',
                 prefixIcon: Icon(Icons.sms_outlined),
                 border: OutlineInputBorder(),
               ),
@@ -1303,6 +1489,11 @@ class _AccountPageState extends State<AccountPage> {
         ],
         const SizedBox(height: 28),
         const Divider(),
+        TextButton.icon(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsPage())),
+          icon: const Icon(Icons.notifications_outlined),
+          label: const Text('الإشعارات والعروض القريبة'),
+        ),
         TextButton.icon(
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminLoginPage())),
           icon: const Icon(Icons.admin_panel_settings_outlined),
@@ -1351,6 +1542,7 @@ class _MessageAdminPageState extends State<MessageAdminPage> {
             onPressed: () {
               if (_text.text.trim().isEmpty) return;
               adminMessages.insert(0, AdminMessage(widget.from, widget.phone, _text.text.trim()));
+              FirebaseService.sendAdminMessage(widget.from, widget.phone, _text.text.trim());
               _done(context, 'وصلت رسالتج للإدارة');
             },
             icon: const Icon(Icons.send_outlined),
@@ -1372,11 +1564,13 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
       _area = TextEditingController(), _desc = TextEditingController(),
       _hours = TextEditingController(), _phone = TextEditingController();
   bool _delivery = false, _family = false;
+  String? _photoUrl;
+  bool _uploading = false;
   @override void dispose() { for (final c in [_name,_cuisine,_area,_desc,_hours,_phone]) c.dispose(); super.dispose(); }
   @override Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('نشر مطعم')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
-          Text('النشر مجاني أول ${subscriptionSettings.freeMonths} أشهر. طلبك يروح للإدارة للمراجعة قبل ما يظهر بالتطبيق.',
+          Text('النشر مجاني أول ${subscriptionSettings.freeMonths} أشهر. طلبج يروح للإدارة للمراجعة قبل ما يظهر بالتطبيق.',
               style: const TextStyle(height: 1.6)),
           const SizedBox(height: 16),
           TextField(controller: _name, decoration: _field('اسم المطعم')),
@@ -1390,6 +1584,34 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
           TextField(controller: _hours, decoration: _field('أوقات الدوام', hint: 'يوميًا 11:00 – 23:00')),
           const SizedBox(height: 12),
           TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: _field('رقم المطعم')),
+          OutlinedButton.icon(
+            onPressed: _uploading ? null : () async {
+              final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600);
+              if (picked == null) return;
+              setState(() => _uploading = true);
+              final bytes = await picked.readAsBytes();
+              final url = await FirebaseServiceExtras.uploadRestaurantPhoto(
+                  bytes, '${DateTime.now().millisecondsSinceEpoch}.jpg');
+              if (!mounted) return;
+              setState(() { _uploading = false; _photoUrl = url; });
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text(url != null ? 'انرفعت صورة المطعم وانحفظت' : 'ما انرفعت الصورة، تأكدي من تسجيل الدخول والاتصال')));
+            },
+            icon: const Icon(Icons.photo_library_outlined),
+            label: Text(_uploading ? 'جاري رفع الصورة…' : (_photoUrl != null ? 'تم رفع الصورة ✓' : 'إضافة صورة المطعم')),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final ok = await requestUserLocation();
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text(ok ? 'تم تحديد موقع المطعم الحالي' : 'ما كدرنا نحدد الموقع')));
+              setState(() {});
+            },
+            icon: const Icon(Icons.my_location_outlined),
+            label: Text(userLat != null ? 'موقع المطعم محدد ✓' : 'تحديد موقع المطعم الحالي'),
+          ),
           SwitchListTile(title: const Text('بيه توصيل'), value: _delivery,
               onChanged: (v) => setState(() => _delivery = v)),
           SwitchListTile(title: const Text('مناسب للعائلات'), value: _family,
@@ -1411,10 +1633,26 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
                   description: _desc.text.trim(),
                   priceLevel: '—', hasDelivery: _delivery, familyFriendly: _family,
                   hours: _hours.text.trim().isEmpty ? '—' : _hours.text.trim(),
-                  phone: _phone.text.trim(), menu: const [], tags: const [],
+                  phone: _phone.text.trim(), menu: const [], tags: const [], lat: userLat, lng: userLng, photoUrl: _photoUrl,
                 ),
                 widget.ownerPhone,
               ));
+              FirebaseService.submitRestaurant({
+                'name': _name.text.trim(),
+                'cuisine': _cuisine.text.trim(),
+                'area': _area.text.trim(),
+                'description': _desc.text.trim(),
+                'hours': _hours.text.trim(),
+                'phone': _phone.text.trim(),
+                'hasDelivery': _delivery,
+                'familyFriendly': _family,
+                'priceLevel': '—',
+                'menu': [],
+                'tags': [],
+                'photoUrl': _photoUrl,
+                'lat': userLat,
+                'lng': userLng,
+              });
               _done(context, 'وصل طلب النشر للإدارة للمراجعة');
             },
             icon: const Icon(Icons.publish_outlined),
@@ -1437,7 +1675,7 @@ class _RequestAdPageState extends State<RequestAdPage> {
   @override Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('إعلان مميز / مدفوع')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
-          const Text('الإعلان المميز يخلي مطعمك يظهر أول القائمة ويا علامة «إعلان مميز». الدفع والاتفاق يكون بالتواصل ويا الإدارة.',
+          const Text('الإعلان المميز يخلي مطعمج يظهر أول القائمة ويا علامة «إعلان مميز». الدفع والاتفاق يكون بالتواصل ويا الإدارة.',
               style: TextStyle(height: 1.6)),
           const SizedBox(height: 16),
           TextField(controller: _name, decoration: _field('اسم المطعم')),
@@ -1449,6 +1687,7 @@ class _RequestAdPageState extends State<RequestAdPage> {
             onPressed: () {
               if (_name.text.trim().isEmpty) return;
               adRequests.insert(0, AdRequest(_name.text.trim(), widget.ownerPhone, _details.text.trim()));
+              FirebaseService.requestAd(_name.text.trim(), widget.ownerPhone, _details.text.trim());
               _done(context, 'وصل طلب الإعلان المميز للإدارة');
             },
             icon: const Icon(Icons.star_outline),
@@ -1580,6 +1819,16 @@ class _AdminPageState extends State<AdminPage> {
               allRestaurants[i] = r.copyWith(featured: v);
             }),
           ),
+        _section('الأماكن التاريخية', Icons.account_balance_outlined),
+        Text('عدد الأماكن التاريخية: ${allHistoricalPlaces.length} — تكدر تضيف مكاناً جديداً أو تعدل الموجود من هنا، وينحفظ بقاعدة البيانات.'),
+        const SizedBox(height: 10),
+        FilledButton.icon(
+          onPressed: () => Navigator.push(context,
+              MaterialPageRoute(builder: (_) => const AdminHistoricalFormPage())),
+          icon: const Icon(Icons.add_location_alt_outlined),
+          label: const Text('إضافة / تعديل مكان تاريخي'),
+          style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black),
+        ),
         _section('الاشتراك والدفع', Icons.payments_outlined),
         TextField(controller: _freeMonths, keyboardType: TextInputType.number,
             decoration: _field('أشهر النشر المجاني')),
@@ -1608,6 +1857,368 @@ class _AdminPageState extends State<AdminPage> {
         const Text('ملاحظة: هاي اللوحة تجريبية محلياً حالياً؛ من نربط قاعدة بيانات وخدمة رسائل حقيقية، الرسائل والطلبات والاشتراكات تنحفظ وتوصلك من كل المستخدمين.',
             style: TextStyle(height: 1.6)),
       ]),
+    );
+  }
+}
+
+// ---------- تقييم بالنجوم ----------
+class _RatingStars extends StatefulWidget {
+  const _RatingStars({required this.restaurantId});
+  final String restaurantId;
+  @override
+  State<_RatingStars> createState() => _RatingStarsState();
+}
+
+class _RatingStarsState extends State<_RatingStars> {
+  int _mine = 0;
+  double _average = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    FirebaseServiceMore.averageRating(widget.restaurantId).then((v) {
+      if (mounted) setState(() => _average = v);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const Text('قيّمي المكان: ', style: TextStyle(fontWeight: FontWeight.bold)),
+        for (var i = 1; i <= 5; i++)
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            icon: Icon(i <= _mine ? Icons.star : Icons.star_border, color: kDarkGold),
+            onPressed: () async {
+              if (FirebaseService.currentUser == null) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('سجلي دخول برقم الموبايل حتى تقيّمين')));
+                return;
+              }
+              setState(() => _mine = i);
+              await FirebaseServiceMore.rateRestaurant(widget.restaurantId, i);
+              final v = await FirebaseServiceMore.averageRating(widget.restaurantId);
+              if (mounted) setState(() => _average = v);
+            },
+          ),
+        if (_average > 0) Text('(${_average.toStringAsFixed(1)})'),
+      ],
+    );
+  }
+}
+
+// ---------- الأماكن التاريخية ----------
+final List<HistoricalPlace> allHistoricalPlaces = List.of(demoHistoricalPlaces);
+
+class HistoricalPlacesPage extends StatefulWidget {
+  const HistoricalPlacesPage({super.key});
+  @override
+  State<HistoricalPlacesPage> createState() => _HistoricalPlacesPageState();
+}
+
+class _HistoricalPlacesPageState extends State<HistoricalPlacesPage> {
+  @override
+  void initState() {
+    super.initState();
+    FirebaseServiceMore.loadHistoricalPlaces().then((rows) {
+      if (!mounted || rows.isEmpty) return;
+      setState(() {
+        for (final d in rows) {
+          final id = (d['id'] as String?) ?? '';
+          if (allHistoricalPlaces.any((h) => h.id == id)) continue;
+          allHistoricalPlaces.add(HistoricalPlace(
+            id: id,
+            name: (d['name'] as String?) ?? '',
+            city: (d['city'] as String?) ?? '',
+            era: (d['era'] as String?) ?? '',
+            description: (d['description'] as String?) ?? '',
+            imageUrl: (d['imageUrl'] as String?) ?? '',
+            lat: (d['lat'] as num?)?.toDouble() ?? 33.3152,
+            lng: (d['lng'] as num?)?.toDouble() ?? 44.3661,
+          ));
+        }
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final places = [...allHistoricalPlaces]..sort((a, b) {
+        final da = (userLat == null) ? 1e9 : Geolocator.distanceBetween(userLat!, userLng!, a.lat, a.lng);
+        final db = (userLat == null) ? 1e9 : Geolocator.distanceBetween(userLat!, userLng!, b.lat, b.lng);
+        return da.compareTo(db);
+      });
+    return Scaffold(
+      appBar: AppBar(title: const Text('أماكن تاريخية عراقية')),
+      body: ListView.builder(
+        padding: const EdgeInsets.all(16),
+        itemCount: places.length,
+        itemBuilder: (context, i) {
+          final h = places[i];
+          final km = userLat == null
+              ? null
+              : Geolocator.distanceBetween(userLat!, userLng!, h.lat, h.lng) / 1000;
+          return Card(
+            clipBehavior: Clip.antiAlias,
+            margin: const EdgeInsets.only(bottom: 16),
+            child: InkWell(
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => HistoricalDetailPage(place: h))),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Image.network(h.imageUrl, height: 190, width: double.infinity, fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                          height: 190, color: kLightGold,
+                          child: Icon(Icons.account_balance_outlined, size: 64, color: kDarkGold))),
+                  Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(h.name, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 4),
+                        Text('${h.city} • ${h.era}${km != null ? ' • يبعد ${km.toStringAsFixed(0)} كم' : ''}',
+                            style: TextStyle(color: kDarkGold, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 6),
+                        Text(h.description, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class HistoricalDetailPage extends StatelessWidget {
+  const HistoricalDetailPage({super.key, required this.place});
+  final HistoricalPlace place;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(place.name)),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Image.network(place.imageUrl, height: 260, width: double.infinity, fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(
+                    height: 260, color: kLightGold,
+                    child: Icon(Icons.account_balance_outlined, size: 80, color: kDarkGold))),
+          ),
+          const SizedBox(height: 16),
+          Text(place.name, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          Text('${place.city} • ${place.era}',
+              style: TextStyle(color: kDarkGold, fontWeight: FontWeight.w600, fontSize: 16)),
+          const SizedBox(height: 12),
+          Text(place.description, style: const TextStyle(fontSize: 16, height: 1.7)),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black),
+            onPressed: () => launchUrl(Uri.parse(
+                'https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}'),
+                mode: LaunchMode.externalApplication),
+            icon: const Icon(Icons.directions_outlined),
+            label: const Text('الاتجاهات إلى المكان'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------- الخريطة ----------
+class MapPage extends StatelessWidget {
+  const MapPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final center = ll.LatLng(userLat ?? 33.3152, userLng ?? 44.3661);
+    return Scaffold(
+      appBar: AppBar(title: const Text('خريطة الأماكن')),
+      body: FlutterMap(
+        options: MapOptions(initialCenter: center, initialZoom: userLat == null ? 6 : 12),
+        children: [
+          TileLayer(
+            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            userAgentPackageName: 'iq.wain.nrouh',
+          ),
+          MarkerLayer(markers: [
+            if (userLat != null)
+              Marker(
+                point: ll.LatLng(userLat!, userLng!),
+                width: 44, height: 44,
+                child: const Icon(Icons.my_location, color: Colors.blue, size: 36),
+              ),
+            for (final r in allRestaurants.where((r) => r.lat != null && r.lng != null))
+              Marker(
+                point: ll.LatLng(r.lat!, r.lng!),
+                width: 44, height: 44,
+                child: GestureDetector(
+                  onTap: () => ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text(r.name))),
+                  child: Icon(Icons.restaurant, color: kDarkGold, size: 34),
+                ),
+              ),
+            for (final h in allHistoricalPlaces)
+              Marker(
+                point: ll.LatLng(h.lat, h.lng),
+                width: 44, height: 44,
+                child: GestureDetector(
+                  onTap: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => HistoricalDetailPage(place: h))),
+                  child: const Icon(Icons.account_balance, color: Colors.brown, size: 32),
+                ),
+              ),
+          ]),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------- الإشعارات ----------
+class NotificationsPage extends StatefulWidget {
+  const NotificationsPage({super.key});
+  @override
+  State<NotificationsPage> createState() => _NotificationsPageState();
+}
+
+class _NotificationsPageState extends State<NotificationsPage> {
+  List<Map<String, dynamic>> _items = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    FirebaseServiceMore.loadNotifications().then((rows) {
+      if (mounted) setState(() { _items = rows; _loading = false; });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('الإشعارات والعروض')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _items.isEmpty
+              ? const Center(child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('بعد ماكو إشعارات. العروض والأمسيات القريبة منج راح تظهر هنا.',
+                      textAlign: TextAlign.center)))
+              : ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: _items.length,
+                  itemBuilder: (context, i) => Card(
+                    child: ListTile(
+                      leading: Icon(Icons.notifications_outlined, color: kDarkGold),
+                      title: Text((_items[i]['title'] as String?) ?? ''),
+                      subtitle: Text((_items[i]['body'] as String?) ?? ''),
+                    ),
+                  ),
+                ),
+    );
+  }
+}
+
+// ---------- إدارة الأماكن التاريخية (الأدمن) ----------
+class AdminHistoricalFormPage extends StatefulWidget {
+  const AdminHistoricalFormPage({super.key});
+  @override
+  State<AdminHistoricalFormPage> createState() => _AdminHistoricalFormPageState();
+}
+
+class _AdminHistoricalFormPageState extends State<AdminHistoricalFormPage> {
+  final _name = TextEditingController();
+  final _city = TextEditingController();
+  final _era = TextEditingController();
+  final _desc = TextEditingController();
+  final _image = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose(); _city.dispose(); _era.dispose(); _desc.dispose(); _image.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('إضافة مكان تاريخي')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          TextField(controller: _name, decoration: _field('اسم المكان')),
+          const SizedBox(height: 12),
+          TextField(controller: _city, decoration: _field('المدينة / المحافظة')),
+          const SizedBox(height: 12),
+          TextField(controller: _era, decoration: _field('الحقبة التاريخية', hint: 'مثال: العهد العباسي')),
+          const SizedBox(height: 12),
+          TextField(controller: _desc, maxLines: 4, decoration: _field('معلومات عن المكان')),
+          const SizedBox(height: 12),
+          TextField(controller: _image, decoration: _field('رابط صورة المكان')),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black,
+                padding: const EdgeInsets.symmetric(vertical: 14)),
+            onPressed: () async {
+              if (_name.text.trim().isEmpty) {
+                _done(context, 'دخلي اسم المكان أولاً');
+                return;
+              }
+              final place = HistoricalPlace(
+                id: 'h${DateTime.now().millisecondsSinceEpoch}',
+                name: _name.text.trim(),
+                city: _city.text.trim(),
+                era: _era.text.trim(),
+                description: _desc.text.trim(),
+                imageUrl: _image.text.trim(),
+                lat: userLat ?? 33.3152,
+                lng: userLng ?? 44.3661,
+              );
+              allHistoricalPlaces.add(place);
+              final saved = await FirebaseServiceMore.saveHistoricalPlace({
+                'name': place.name, 'city': place.city, 'era': place.era,
+                'description': place.description, 'imageUrl': place.imageUrl,
+                'lat': place.lat, 'lng': place.lng,
+              });
+              if (!context.mounted) return;
+              _done(context, saved
+                  ? 'انضاف المكان التاريخي وانحفظ بقاعدة البيانات'
+                  : 'انضاف المكان محلياً؛ الحفظ بقاعدة البيانات يحتاج حساب أدمن مسجل');
+              Navigator.pop(context);
+            },
+            icon: const Icon(Icons.save_outlined),
+            label: const Text('حفظ المكان التاريخي'),
+          ),
+          const SizedBox(height: 20),
+          const Text('الأماكن الحالية', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          for (final h in allHistoricalPlaces)
+            ListTile(
+              leading: Icon(Icons.account_balance_outlined, color: kDarkGold),
+              title: Text(h.name),
+              subtitle: Text('${h.city} • ${h.era}'),
+              trailing: IconButton(
+                icon: const Icon(Icons.edit_outlined),
+                tooltip: 'تعديل',
+                onPressed: () => setState(() {
+                  _name.text = h.name; _city.text = h.city; _era.text = h.era;
+                  _desc.text = h.description; _image.text = h.imageUrl;
+                }),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
