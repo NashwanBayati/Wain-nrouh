@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart' show User;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -12,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'historical_places.dart';
 
 import 'firebase_service.dart';
+import 'guest_favorites_store.dart';
 import 'logo_data.dart';
 
 /// «وين نروح» — دليل مطاعم وأماكن وأمسيات.
@@ -500,18 +503,101 @@ class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   final Set<String> _favRestaurants = {};
   final Set<String> _favEvenings = {};
+  final _guestFavoritesStore = GuestFavoritesStore();
+  StreamSubscription<User?>? _authSubscription;
+  StreamSubscription<void>? _profileSubscription;
+  String? _favoritesUid;
+  int _favoriteEpoch = 0;
+  bool _favoritesReady = false;
+  bool _favoriteSaving = false;
 
-  void _toggleRestaurant(String id) => setState(() {
-        _favRestaurants.contains(id)
-            ? _favRestaurants.remove(id)
-            : _favRestaurants.add(id);
-      });
+  @override
+  void initState() {
+    super.initState();
+    _authSubscription = FirebaseService.authChanges.listen((_) => _loadFavorites());
+    _profileSubscription = FirebaseService.profileChanges.listen((_) => _loadFavorites());
+    _loadFavorites();
+  }
 
-  void _toggleEvening(String id) => setState(() {
-        _favEvenings.contains(id)
-            ? _favEvenings.remove(id)
-            : _favEvenings.add(id);
-      });
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    _profileSubscription?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadFavorites() async {
+    if (!mounted) return;
+    final uid = FirebaseService.verifiedUser?.uid;
+    final epoch = ++_favoriteEpoch;
+    // Clear immediately when account changes; never show the prior account's
+    // favorites to a new account/guest, even while asynchronous loading runs.
+    setState(() {
+      _favoritesUid = uid;
+      _favoritesReady = false;
+      _favoriteSaving = false;
+      _favRestaurants.clear();
+      _favEvenings.clear();
+    });
+    Map<String, Set<String>>? loaded;
+    try {
+      loaded = uid == null
+          ? await _guestFavoritesStore.load()
+          : await FirebaseService.loadFavorites(uid);
+    } catch (_) {
+      loaded = null;
+    }
+    if (!mounted || epoch != _favoriteEpoch || FirebaseService.verifiedUser?.uid != uid) return;
+    setState(() {
+      _favRestaurants.addAll(loaded?['restaurants'] ?? <String>{});
+      _favEvenings.addAll(loaded?['evenings'] ?? <String>{});
+      _favoritesReady = loaded != null;
+    });
+  }
+
+  Future<void> _toggleFavorite(String id, {required bool evening}) async {
+    if (!_favoritesReady || _favoriteSaving) {
+      if (!_favoritesReady && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('المفضلة غير متاحة حالياً. جرّب مرة ثانية.'),
+        ));
+        if (!_favoriteSaving) _loadFavorites();
+      }
+      return;
+    }
+    final uid = _favoritesUid;
+    if (uid != FirebaseService.verifiedUser?.uid) {
+      _loadFavorites();
+      return;
+    }
+    final epoch = _favoriteEpoch;
+    final ids = evening ? _favEvenings : _favRestaurants;
+    final add = !ids.contains(id);
+    final next = {...ids};
+    if (add) { next.add(id); } else { next.remove(id); }
+    setState(() => _favoriteSaving = true);
+    bool saved;
+    try {
+      saved = uid == null
+          ? await _guestFavoritesStore.save(next, evening: evening)
+          : await FirebaseService.updateFavorite(uid, id, evening: evening, add: add);
+    } catch (_) { saved = false; }
+    if (!mounted || epoch != _favoriteEpoch || uid != FirebaseService.verifiedUser?.uid) return;
+    setState(() {
+      _favoriteSaving = false;
+      if (saved) {
+        ids..clear()..addAll(next);
+      }
+    });
+    if (!saved) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('تعذر حفظ المفضلة. جرّب مرة ثانية.'),
+      ));
+    }
+  }
+
+  void _toggleRestaurant(String id) { _toggleFavorite(id, evening: false); }
+  void _toggleEvening(String id) { _toggleFavorite(id, evening: true); }
 
   @override
   Widget build(BuildContext context) {
@@ -1169,7 +1255,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
                     foregroundColor: kDarkGold,
                     side: BorderSide(color: kGold)),
                 onPressed: () async {
-                  if (FirebaseService.currentUser == null) {
+                  if (FirebaseService.verifiedUser == null) {
                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                         content: Text('سجّل دخول برقم الموبايل حتى تسوي لايك')));
                     return;
@@ -1212,7 +1298,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
                 onPressed: () async {
                   final text = _commentController.text.trim();
                   if (text.isEmpty) return;
-                  if (FirebaseService.currentUser == null) {
+                  if (FirebaseService.verifiedUser == null) {
                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                         content: Text('سجّل دخول برقم الموبايل حتى تعلّق')));
                     return;
@@ -1407,7 +1493,9 @@ class FavoritesPage extends StatelessWidget {
       children: [
         const Text('المفضلة',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-        Text('تنحفظ هنا خلال جلستك الحالية.',
+        Text(FirebaseService.verifiedUser == null
+            ? 'مفضلة الضيف محفوظة على هذا الجهاز.'
+            : 'مفضلة الحساب محفوظة في حسابك.',
             style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         if (restaurants.isEmpty && evenings.isEmpty)
@@ -1447,15 +1535,25 @@ class AccountPage extends StatefulWidget {
 class _AccountPageState extends State<AccountPage> {
   final _phoneController = TextEditingController();
   final _nameController = TextEditingController();
+  final _codeController = TextEditingController();
   String? _signedInPhone;
   String? _error;
-  String _accountType = 'زائر'; // زائر أو صاحب مطعم
+  String _accountType = 'زائر';
   bool _busy = false;
+  PhoneCodeSession? _phoneSession;
+  String? _pendingPhone;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreAccount();
+  }
 
   @override
   void dispose() {
     _phoneController.dispose();
     _nameController.dispose();
+    _codeController.dispose();
     super.dispose();
   }
 
@@ -1466,41 +1564,125 @@ class _AccountPageState extends State<AccountPage> {
     return phone;
   }
 
-  Future<void> _afterSignIn() async {
-    final type = _accountType == 'صاحب مطعم' ? 'owner' : 'visitor';
-    final saved = await FirebaseService.ensureUserProfile(_normalizedPhone, type);
+  String get _requestedRole => _accountType == 'صاحب مطعم' ? 'owner' : 'visitor';
+
+  void _applyRole(String role, String phone) {
     if (!mounted) return;
     setState(() {
       _busy = false;
       _error = null;
-      _signedInPhone = _normalizedPhone;
-      _accountType = saved == 'owner' ? 'صاحب مطعم' : 'زائر';
+      _signedInPhone = phone;
+      _phoneSession = null;
+      _pendingPhone = null;
+      _codeController.clear();
+      _accountType = role == 'admin' ? 'الإدارة' : role == 'owner' ? 'صاحب مطعم' : 'زائر';
     });
   }
 
-  Future<void> _simpleRegister() async {
+  void _finishError(String message) {
+    if (!mounted) return;
+    setState(() { _busy = false; _error = message; });
+  }
+
+  Future<void> _restoreAccount() async {
+    final user = FirebaseService.verifiedUser;
+    if (user == null) return;
+    setState(() => _busy = true);
+    final role = await FirebaseService.readVerifiedRole();
+    if (!mounted) return;
+    if (role != null && FirebaseService.verifiedUser?.uid == user.uid) {
+      _applyRole(role, user.phoneNumber!);
+    } else {
+      _phoneController.text = user.phoneNumber ?? '';
+      _finishError('تعذر استعادة ملف الحساب. أعد المحاولة عند توفر الاتصال.');
+    }
+  }
+
+  Future<void> _finishVerifiedProfile(String expectedPhone) async {
+    final user = FirebaseService.verifiedUser;
+    if (user == null || user.phoneNumber != expectedPhone) {
+      _finishError('تعذر التحقق من رقم الموبايل.');
+      return;
+    }
+    final role = await FirebaseService.ensureVerifiedUserProfile(
+      _nameController.text.trim(), _requestedRole,
+    );
+    if (!mounted) return;
+    if (role == null || FirebaseService.verifiedUser?.uid != user.uid) {
+      setState(() { _phoneSession = null; _pendingPhone = null; });
+      _finishError('تعذر حفظ ملف الحساب. أعد المحاولة عند توفر الاتصال.');
+      return;
+    }
+    _applyRole(role, expectedPhone);
+  }
+
+  Future<void> _sendCode() async {
     final phone = _normalizedPhone;
     if (_nameController.text.trim().isEmpty) {
-      setState(() => _error = 'دخّل الاسم');
+      _finishError('دخّل الاسم');
       return;
     }
     if (!RegExp(r'^07[0-9]{9}$').hasMatch(phone)) {
-      setState(() => _error = 'دخّل رقم موبايل عراقي صحيح يبدي بـ 07');
+      _finishError('دخّل رقم موبايل عراقي صحيح يبدي بـ 07');
+      return;
+    }
+    final e164 = '+964${phone.substring(1)}';
+    setState(() { _busy = true; _error = null; });
+    if (FirebaseService.verifiedUser?.phoneNumber == e164) {
+      await _finishVerifiedProfile(e164);
+      return;
+    }
+    try {
+      final session = await FirebaseService.requestPhoneCode(e164);
+      if (!mounted) return;
+      setState(() {
+        _pendingPhone = e164;
+        _phoneSession = session;
+        _codeController.clear();
+        _busy = false;
+      });
+    } catch (_) {
+      _finishError('تعذر إرسال رمز التحقق. تأكد من الاتصال أو جرّب لاحقاً؛ تگدر تستمر كضيف.');
+    }
+  }
+
+  Future<void> _verifyCode() async {
+    final session = _phoneSession;
+    final phone = _pendingPhone;
+    if (session == null || phone == null) return;
+    final code = _codeController.text.trim();
+    if (session.requiresCode && !RegExp(r'^[0-9]{6}$').hasMatch(code)) {
+      _finishError('دخّل رمز التحقق المكوّن من 6 أرقام');
       return;
     }
     setState(() { _busy = true; _error = null; });
-    final type = _accountType == 'صاحب مطعم' ? 'owner' : 'visitor';
-    await FirebaseServiceSimple.simpleRegister(_nameController.text.trim(), phone, type);
-    if (!mounted) return;
-    setState(() { _busy = false; _signedInPhone = phone; });
+    try {
+      await session.confirm(code);
+      if (!mounted) return;
+      await _finishVerifiedProfile(phone);
+    } catch (_) {
+      _finishError('لم يكتمل التحقق. تأكد من الرمز أو اطلب رمزاً جديداً.');
+    }
   }
 
-  void _signOut() {
-    FirebaseServiceExtras.signOut();
+  Future<void> _signOut() async {
+    setState(() { _busy = true; _error = null; });
+    final ok = await FirebaseServiceExtras.signOut();
+    if (!mounted) return;
+    if (!ok) {
+      _finishError('تعذر تسجيل الخروج. جرّب مرة ثانية.');
+      return;
+    }
     setState(() {
-        _signedInPhone = null;
-
-      });
+      _signedInPhone = null;
+      _busy = false;
+      _accountType = 'زائر';
+      _phoneSession = null;
+      _pendingPhone = null;
+      _phoneController.clear();
+      _codeController.clear();
+      _nameController.clear();
+    });
   }
 
   @override
@@ -1568,7 +1750,7 @@ class _AccountPageState extends State<AccountPage> {
           ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
-            onPressed: _signOut,
+            onPressed: _busy ? null : _signOut,
             icon: const Icon(Icons.logout),
             label: const Text('تسجيل الخروج'),
           ),
@@ -1579,7 +1761,7 @@ class _AccountPageState extends State<AccountPage> {
               ButtonSegment(value: 'صاحب مطعم', label: Text('عندي مطعم'), icon: Icon(Icons.storefront_outlined)),
             ],
             selected: {_accountType},
-            onSelectionChanged: (v) => setState(() => _accountType = v.first),
+            onSelectionChanged: _busy || _phoneSession != null ? null : (v) => setState(() => _accountType = v.first),
           ),
           if (_accountType == 'صاحب مطعم') ...[
             const SizedBox(height: 10),
@@ -1589,6 +1771,7 @@ class _AccountPageState extends State<AccountPage> {
           const SizedBox(height: 16),
           TextField(
             controller: _nameController,
+            enabled: !_busy && _phoneSession == null,
             decoration: const InputDecoration(
               labelText: 'الاسم',
               hintText: 'اسمك الكريم',
@@ -1599,6 +1782,7 @@ class _AccountPageState extends State<AccountPage> {
           const SizedBox(height: 14),
           TextField(
             controller: _phoneController,
+            enabled: !_busy && _phoneSession == null,
             keyboardType: TextInputType.phone,
             textDirection: TextDirection.ltr,
             decoration: const InputDecoration(
@@ -1608,27 +1792,42 @@ class _AccountPageState extends State<AccountPage> {
               border: OutlineInputBorder(),
             ),
           ),
-          if (_error != null) ...[
-            const SizedBox(height: 10),
-            Text(_error!, style: const TextStyle(color: Colors.red)),
+          if (_phoneSession?.requiresCode == true) ...[
+            const SizedBox(height: 14),
+            TextField(
+              controller: _codeController,
+              enabled: !_busy,
+              keyboardType: TextInputType.number,
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(labelText: 'رمز التحقق SMS', border: OutlineInputBorder()),
+            ),
           ],
           const SizedBox(height: 18),
           FilledButton.icon(
-            onPressed: _busy ? null : _simpleRegister,
+            onPressed: _busy ? null : _phoneSession == null ? _sendCode : _verifyCode,
             icon: const Icon(Icons.how_to_reg_outlined),
-            label: Text(_busy ? 'جاري التسجيل…' : 'تسجيل بسيط'),
+            label: Text(_busy ? 'جاري التحقق…' : _phoneSession == null ? 'إرسال رمز التحقق' : 'تأكيد الدخول'),
             style: FilledButton.styleFrom(
               backgroundColor: kGold,
               foregroundColor: Colors.black,
               padding: const EdgeInsets.symmetric(vertical: 15),
             ),
           ),
+          if (_phoneSession != null)
+            TextButton(
+              onPressed: _busy ? null : () => setState(() { _phoneSession = null; _pendingPhone = null; _error = null; }),
+              child: const Text('تغيير الرقم / طلب رمز جديد'),
+            ),
           const SizedBox(height: 12),
           const Text(
             'ما راح نطلب تسجيل حتى تتصفح. الحساب بس للمفضلة والتقييم والعروض.',
             textAlign: TextAlign.center,
           ),
         ],
+        if (_error != null) Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        ),
         const SizedBox(height: 28),
         const Divider(),
         TextButton.icon(
@@ -1886,31 +2085,35 @@ class AdminLoginPage extends StatefulWidget {
 }
 
 class _AdminLoginPageState extends State<AdminLoginPage> {
-  final _pin = TextEditingController();
   String? _error;
-  @override void dispose() { _pin.dispose(); super.dispose(); }
+  bool _busy = false;
+
+  Future<void> _openAdmin() async {
+    setState(() { _busy = true; _error = null; });
+    final ok = await FirebaseService.isVerifiedAdmin();
+    if (!mounted) return;
+    if (!ok) {
+      setState(() {
+        _busy = false;
+        _error = 'سجّل دخولك برقم هاتف الإدارة الموثّق من صفحة حسابي. لا يمكن فتح لوحة الإدارة دون صلاحية مؤكدة من الخادم.';
+      });
+      return;
+    }
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const AdminPage()));
+  }
+
   @override Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('دخول الإدارة')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
-          const Text('خانة خاصة بالأدمن لإدارة الرسائل والمطاعم والإعلانات والاشتراكات.',
+          const Text('لوحة الإدارة متاحة فقط للحسابات الموثّقة التي منحها مسؤول المشروع صلاحية الإدارة في Firebase.',
               style: TextStyle(height: 1.6)),
-          const SizedBox(height: 16),
-          TextField(controller: _pin, obscureText: true, keyboardType: TextInputType.number,
-              decoration: _field('رمز الأدمن', hint: 'للتجربة: 2468')),
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 10),
-              child: Text(_error!, style: const TextStyle(color: Colors.red))),
+              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: () {
-              if (_pin.text.trim() != '2468') {
-                setState(() => _error = 'الرمز التجريبي هو 2468');
-                return;
-              }
-              Navigator.pushReplacement(context,
-                  MaterialPageRoute(builder: (_) => const AdminPage()));
-            },
+            onPressed: _busy ? null : _openAdmin,
             icon: const Icon(Icons.admin_panel_settings_outlined),
-            label: const Text('دخول لوحة الأدمن'),
+            label: Text(_busy ? 'جاري التحقق…' : 'دخول لوحة الأدمن'),
             style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 14)),
           ),
         ]),
@@ -1936,7 +2139,48 @@ class _AdminPageState extends State<AdminPage> {
         ]),
       );
 
-  @override Widget build(BuildContext context) {
+  late final Future<bool> _authorization = FirebaseService.isVerifiedAdmin();
+  final String? _authorizedUid = FirebaseService.verifiedUser?.uid;
+  late final Stream<User?> _adminAuthChanges = FirebaseService.authChanges;
+  
+  @override
+  void dispose() {
+    _freeMonths.dispose();
+    _price.dispose();
+    _fb.dispose();
+    _ig.dispose();
+    super.dispose();
+  }
+
+  @override Widget build(BuildContext context) => StreamBuilder<User?>(
+        stream: _adminAuthChanges,
+        builder: (context, auth) {
+          if (auth.connectionState == ConnectionState.waiting) {
+            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          }
+          return FutureBuilder<bool>(
+            future: _authorization,
+            builder: (context, authorization) {
+              if (authorization.connectionState == ConnectionState.waiting) {
+                return const Scaffold(body: Center(child: CircularProgressIndicator()));
+              }
+              if (authorization.data != true || auth.data?.uid != _authorizedUid ||
+                  _authorizedUid == null || FirebaseService.verifiedUser?.uid != _authorizedUid) {
+                return Scaffold(
+                  appBar: AppBar(title: const Text('لوحة الأدمن')),
+                  body: const Center(child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('صلاحية الإدارة غير مؤكدة. ارجع إلى حسابك وتحقق من تسجيل الدخول.'),
+                  )),
+                );
+              }
+              return _buildAuthorized(context);
+            },
+          );
+        },
+      );
+
+  Widget _buildAuthorized(BuildContext context) {
     final unread = adminMessages.where((m) => !m.read).length;
     return Scaffold(
       appBar: AppBar(title: const Text('لوحة الأدمن')),
@@ -2104,7 +2348,7 @@ class _RatingStarsState extends State<_RatingStars> {
             visualDensity: VisualDensity.compact,
             icon: Icon(i <= _mine ? Icons.star : Icons.star_border, color: kDarkGold),
             onPressed: () async {
-              if (FirebaseService.currentUser == null) {
+              if (FirebaseService.verifiedUser == null) {
                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                     content: Text('سجّل دخول برقم الموبايل حتى تقيّم')));
                 return;

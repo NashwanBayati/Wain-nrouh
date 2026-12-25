@@ -2,39 +2,49 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
+    function verifiedPhone() {
+      return signedIn() && request.auth.token.phone_number is string;
+    }
     function isAdmin() {
-      return signedIn() &&
+      return verifiedPhone() &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'admin';
+    }
+    function isOwner() {
+      return verifiedPhone() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'owner';
     }
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow create: if signedIn() && request.auth.uid == uid
+      allow create: if verifiedPhone() && request.auth.uid == uid
+        && request.resource.data.phone == request.auth.token.phone_number
         && request.resource.data.accountType in ['visitor', 'owner'];
-      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
-        && request.resource.data.accountType == resource.data.accountType);
+      allow update: if isAdmin() || (verifiedPhone() && request.auth.uid == uid
+        && request.resource.data.accountType == resource.data.accountType
+        && (request.resource.data.phone == resource.data.phone ||
+            request.resource.data.phone == request.auth.token.phone_number));
     }
     match /restaurants/{id} {
       allow read: if resource.data.status == 'published' || isAdmin()
         || (signedIn() && resource.data.ownerUid == request.auth.uid);
-      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid
+      allow create: if isOwner() && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.status == 'pending' && request.resource.data.featured == false;
       allow update, delete: if isAdmin();
     }
     match /restaurants/{id}/comments/{commentId} {
       allow read: if true;
-      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow create: if verifiedPhone() && request.resource.data.uid == request.auth.uid;
       allow update, delete: if isAdmin();
     }
     match /restaurants/{id}/ratings/{uid} {
       allow read: if true;
-      allow create, update: if signedIn() && request.auth.uid == uid
+      allow create, update: if verifiedPhone() && request.auth.uid == uid
         && request.resource.data.stars is int
         && request.resource.data.stars >= 1 && request.resource.data.stars <= 5;
-      allow delete: if signedIn() && request.auth.uid == uid;
+      allow delete: if verifiedPhone() && request.auth.uid == uid;
     }
     match /restaurants/{id}/likes/{uid} {
       allow read: if true;
-      allow create, delete: if signedIn() && request.auth.uid == uid;
+      allow create, delete: if verifiedPhone() && request.auth.uid == uid;
       allow update: if false;
     }
     match /historicalPlaces/{id} {
@@ -47,15 +57,16 @@ service cloud.firestore {
     }
     match /evenings/{id} {
       allow read: if resource.data.status == 'published' || isAdmin();
-      allow create: if signedIn() && request.resource.data.status == 'pending';
+      allow create: if isOwner() && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.status == 'pending';
       allow update, delete: if isAdmin();
     }
     match /adminMessages/{id} {
-      allow create: if signedIn();
+      allow create: if verifiedPhone() && request.resource.data.fromUid == request.auth.uid;
       allow read, update, delete: if isAdmin();
     }
     match /adRequests/{id} {
-      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid
+      allow create: if isOwner() && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.status == 'pending';
       allow read: if isAdmin() || (signedIn() && resource.data.ownerUid == request.auth.uid);
       allow update, delete: if isAdmin();
