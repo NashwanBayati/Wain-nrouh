@@ -10,6 +10,7 @@ import 'package:latlong2/latlong.dart' as ll;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'historical_places.dart';
+import 'discovery.dart';
 
 import 'firebase_service.dart';
 import 'logo_data.dart';
@@ -38,6 +39,44 @@ const LinearGradient kShinyGold = LinearGradient(
   begin: Alignment.topRight, end: Alignment.bottomLeft,
 );
 
+ThemeData _appTheme(bool dark) {
+  final ink = dark ? const Color(0xFFF5EFE0) : const Color(0xFF17140D);
+  final muted = dark ? const Color(0xFFCFC7B0) : const Color(0xFF534A38);
+  final accent = dark ? const Color(0xFFE8C766) : const Color(0xFF6E5510);
+  final card = dark ? const Color(0xFF1E1E1E) : Colors.white;
+  final bg = dark ? const Color(0xFF0D0D0D) : const Color(0xFFFFFDF7);
+  final scheme = ColorScheme.fromSeed(
+    brightness: dark ? Brightness.dark : Brightness.light,
+    seedColor: accent, primary: accent, onPrimary: dark ? Colors.black : Colors.white,
+    surface: card, onSurface: ink, onSurfaceVariant: muted,
+  );
+  final base = ThemeData(useMaterial3: true, colorScheme: scheme);
+  return base.copyWith(
+    scaffoldBackgroundColor: bg,
+    textTheme: base.textTheme.apply(bodyColor: ink, displayColor: ink),
+    appBarTheme: AppBarTheme(backgroundColor: bg, foregroundColor: ink, elevation: 0, centerTitle: true),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: card, indicatorColor: kGold,
+      labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+        color: states.contains(WidgetState.selected) ? ink : muted,
+        fontSize: 12, fontWeight: states.contains(WidgetState.selected) ? FontWeight.bold : FontWeight.normal)),
+      iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+        color: states.contains(WidgetState.selected) ? Colors.black : accent)),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: card, selectedColor: kGold, side: BorderSide(color: accent),
+      labelStyle: TextStyle(color: ink), secondaryLabelStyle: const TextStyle(color: Colors.black, fontWeight: FontWeight.w600),
+      checkmarkColor: Colors.black,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true, fillColor: card, hintStyle: TextStyle(color: muted),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: accent)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: accent)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: accent, width: 2)),
+    ),
+  );
+}
+
 class WainNrouhApp extends StatelessWidget {
   const WainNrouhApp({super.key});
 
@@ -56,66 +95,8 @@ class WainNrouhApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: kBg,
-        colorScheme: ColorScheme.fromSeed(
-          brightness: _dark ? Brightness.dark : Brightness.light,
-          seedColor: kDarkGold,
-          primary: kDarkGold,
-          onPrimary: Colors.black,
-          surface: kCard,
-          onSurface: kInk,
-        ),
-        textTheme: TextTheme(
-          headlineMedium:
-              TextStyle(color: kInk, fontWeight: FontWeight.bold),
-          titleLarge: TextStyle(color: kInk, fontWeight: FontWeight.bold),
-          titleMedium:
-              TextStyle(color: kInk, fontWeight: FontWeight.w600),
-          bodyMedium: TextStyle(color: kInk, height: 1.5),
-          bodySmall: TextStyle(color: kMuted, height: 1.4),
-        ),
-        appBarTheme: AppBarTheme(
-          backgroundColor: kBg,
-          foregroundColor: kDarkGold,
-          elevation: 0,
-          centerTitle: true,
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: kCard,
-          indicatorColor: kGold,
-          labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-              color: kInk, fontSize: 12,
-              fontWeight: states.contains(WidgetState.selected) ? FontWeight.bold : FontWeight.normal)),
-          iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-              color: states.contains(WidgetState.selected) ? Colors.black : kDarkGold)),
-        ),
-        chipTheme: ChipThemeData(
-          backgroundColor: kCard,
-          selectedColor: kGold,
-          side: BorderSide(color: kGold),
-          labelStyle: TextStyle(color: kInk),
-          secondaryLabelStyle: const TextStyle(color: Colors.black, fontWeight: FontWeight.w600),
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: kCard,
-          hintStyle: TextStyle(color: _dark ? const Color(0xFF9A927C) : const Color(0xFF5A5240)),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(color: kGold),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: Color(0xFF6B5A24)),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(color: kDarkGold, width: 2),
-          ),
-        ),
-      ),
+      theme: _appTheme(false),
+      darkTheme: _appTheme(true),
       home: const HomeShell(),
       ),
     );
@@ -149,6 +130,8 @@ class Restaurant {
     required this.menu,
     required this.tags,
     this.featured = false,
+    this.isDemo = false,
+    this.city,
     this.lat,
     this.lng,
     this.photoUrl,
@@ -175,6 +158,8 @@ class Restaurant {
   final List<MenuItem> menu;
   final List<String> tags;
   final bool featured;
+  final bool isDemo;
+  final String? city;
   final double? lat;
   final double? lng;
   final String? photoUrl;
@@ -193,7 +178,7 @@ class Restaurant {
         description: description, priceLevel: priceLevel,
         hasDelivery: hasDelivery, familyFriendly: familyFriendly,
         hours: hours, phone: phone, menu: menu, tags: tags,
-        featured: featured ?? this.featured,
+        featured: featured ?? this.featured, isDemo: isDemo, city: city,
         lat: lat, lng: lng, photoUrl: photoUrl, galleryUrls: galleryUrls, hasEvenings: hasEvenings, groupsFriendly: groupsFriendly, hasParking: hasParking, kidsFriendly: kidsFriendly, outdoorSeating: outdoorSeating, hasBooking: hasBooking, validUntil: validUntil ?? this.validUntil,
       );
 }
@@ -222,7 +207,7 @@ class Evening {
 
 const List<Restaurant> demoRestaurants = [
   Restaurant(
-    id: 'r1',
+    id: 'r1', isDemo: true,
     name: 'مطعم المثال العراقي',
     cuisine: 'عراقي',
     area: 'وسط المدينة (مثال)',
@@ -248,7 +233,7 @@ const List<Restaurant> demoRestaurants = [
     ],
   ),
   Restaurant(
-    id: 'r2',
+    id: 'r2', isDemo: true,
     name: 'مطعم المثال الشرقي',
     cuisine: 'شرقي',
     area: 'الحي التجاري (مثال)',
@@ -274,7 +259,7 @@ const List<Restaurant> demoRestaurants = [
     ],
   ),
   Restaurant(
-    id: 'r3',
+    id: 'r3', isDemo: true,
     name: 'كافيه المثال الذهبي',
     cuisine: 'كافيه',
     area: 'قرب النهر (مثال)',
@@ -299,7 +284,7 @@ const List<Restaurant> demoRestaurants = [
     ],
   ),
   Restaurant(
-    id: 'r4',
+    id: 'r4', isDemo: true,
     name: 'مطعم مثال العائلة',
     cuisine: 'عالمي',
     area: 'الحي السكني (مثال)',
@@ -381,32 +366,92 @@ const List<Evening> demoEvenings = [
 // بيانات قابلة للإدارة من لوحة الأدمن (تجريبية محلياً قبل ربط قاعدة بيانات)
 final List<Restaurant> allRestaurants = List.of(demoRestaurants);
 
-// تصنيفات الأكلات بالصور
-const List<(String, String)> foodCategories = [
-  ('مشاوي وكباب', 'https://commons.wikimedia.org/wiki/Special:FilePath/Kebab%20Gerashi.jpg?width=800'),
-  ('بيتزا', 'https://commons.wikimedia.org/wiki/Special:FilePath/Margherita%20Originale.JPG?width=800'),
-  ('برغر', 'https://commons.wikimedia.org/wiki/Special:FilePath/Big%20Mac%20hamburger.jpg?width=800'),
-  ('أكل عراقي', 'https://commons.wikimedia.org/wiki/Special:FilePath/Vorspeise%20mit%20Dolma%20und%20Tzatziki.jpg?width=800'),
-  ('سوشي', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/2007feb-sushi-odaiba-manytypes.jpg/960px-2007feb-sushi-odaiba-manytypes.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'),
-  ('شاورما', 'https://quickeat-api.s3.amazonaws.com/media/elegipcio/ux_web/base_assets/home__banner__desktop__2.webp?cacheBuster=6dd52b81-4f25-4c2f-906a-8f3ab071fc05'),
-  ('مأكولات بحرية', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/140531_Forellen_auf_dem_Grill.jpg/960px-140531_Forellen_auf_dem_Grill.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'),
-  ('باستا', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/%28Pasta%29_by_David_Adam_Kess_%28pic.2%29.jpg/960px-%28Pasta%29_by_David_Adam_Kess_%28pic.2%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'),
-  ('حلويات', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a2/Kunafa%2C_Bangalore_%282025%29_01.jpg/960px-Kunafa%2C_Bangalore_%282025%29_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'),
-  ('قهوة ومشروبات', 'https://upload.wikimedia.org/wikipedia/commons/4/49/A_dallah_a_traditional_Arabic_coffee_pot_with_cups_and_coffee_beans.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled'),
-  ('فطور', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7b/A_breakfast_of_eggs%2C_bacon%2C_and_tea_01.jpg/960px-A_breakfast_of_eggs%2C_bacon%2C_and_tea_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'),
-  ('مندي وريزو', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Al_Faham_Chicken_Mandi_%28Kuzhimanthi%29.jpg/960px-Al_Faham_Chicken_Mandi_%28Kuzhimanthi%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'),
-  ('سلطات وصحي', 'https://commons.wikimedia.org/wiki/Special:FilePath/Salad%20platter.jpg?width=800'),
-  ('ستيك', 'https://commons.wikimedia.org/wiki/Special:FilePath/Charcoal%20Steak.jpg?width=800'),
-  ('شوربات', 'https://commons.wikimedia.org/wiki/Special:FilePath/Homemade%20Lentil%20Soup%20-%20Lavash%202025-02-10.jpg?width=800'),
+String _textField(dynamic value, [String fallback = '']) =>
+    value is String && value.trim().isNotEmpty ? value.trim() : fallback;
+
+List<String> _strings(dynamic value) => value is List
+    ? value.whereType<String>().where((s) => s.trim().isNotEmpty).toList()
+    : const [];
+
+DateTime? _publishedDate(dynamic value) {
+  if (value is DateTime) return value;
+  if (value is String) return DateTime.tryParse(value);
+  try { final result = value?.toDate(); return result is DateTime ? result : null; }
+  catch (_) { return null; }
+}
+
+Restaurant? publishedRestaurant(Map<String, dynamic> data) {
+  final id = _textField(data['id']);
+  final name = _textField(data['name']);
+  if (id.isEmpty || name.isEmpty || data['status'] != 'published') return null;
+  final rawLat = data['lat'], rawLng = data['lng'];
+  final hasCoordinates = rawLat is num && rawLng is num && rawLat.isFinite && rawLng.isFinite &&
+      rawLat >= -90 && rawLat <= 90 && rawLng >= -180 && rawLng <= 180;
+  final rawMenu = data['menu'];
+  return Restaurant(
+    id: id, name: name, cuisine: _textField(data['cuisine'], 'مطعم'),
+    area: _textField(data['area']), city: _textField(data['city']).isEmpty ? null : _textField(data['city']), description: _textField(data['description']),
+    priceLevel: _textField(data['priceLevel'], 'غير محدد'), hours: _textField(data['hours'], 'غير محدد'),
+    phone: _textField(data['phone']), tags: _strings(data['tags']),
+    hasDelivery: data['hasDelivery'] == true, familyFriendly: data['familyFriendly'] == true,
+    hasEvenings: data['hasEvenings'] == true, groupsFriendly: data['groupsFriendly'] == true,
+    hasParking: data['hasParking'] == true, kidsFriendly: data['kidsFriendly'] == true,
+    outdoorSeating: data['outdoorSeating'] == true, hasBooking: data['hasBooking'] == true,
+    featured: data['featured'] == true,
+    lat: hasCoordinates ? rawLat.toDouble() : null,
+    lng: hasCoordinates ? rawLng.toDouble() : null,
+    photoUrl: _textField(data['photoUrl']).isEmpty ? null : _textField(data['photoUrl']),
+    galleryUrls: _strings(data['galleryUrls']).take(10).toList(),
+    validUntil: _publishedDate(data['validUntil']),
+    menu: rawMenu is List ? rawMenu.whereType<Map>().where((m) => _textField(m['name']).isNotEmpty).map((m) => MenuItem(
+      _textField(m['name']), _textField(m['price'], '—'), description: _textField(m['description']),
+      photoUrl: _textField(m['photoUrl']).isEmpty ? null : _textField(m['photoUrl']),
+    )).toList() : const [],
+  );
+}
+
+/// Existing read-only Firebase query; if no published records can be loaded,
+/// preserve clearly marked examples (never fabricate real data).
+Future<void> refreshPublishedRestaurants() async {
+  try {
+    final rows = await FirebaseService.loadPublishedRestaurants().timeout(const Duration(seconds: 8));
+    final published = rows.map(publishedRestaurant).whereType<Restaurant>().toList();
+    if (published.isEmpty) return;
+    allRestaurants.removeWhere((r) => r.isDemo || published.any((p) => p.id == r.id));
+    allRestaurants.addAll(published);
+  } catch (_) { /* The examples remain available offline, visibly labelled. */ }
+}
+
+// Local Material icons are category illustrations, never restaurant photos.
+const foodCategories = <(String, IconData)>[
+  ('مشاوي وكباب', Icons.outdoor_grill), ('بيتزا', Icons.local_pizza),
+  ('برغر', Icons.lunch_dining), ('أكل عراقي', Icons.rice_bowl),
+  ('سوشي', Icons.set_meal), ('شاورما', Icons.kebab_dining),
+  ('مأكولات بحرية', Icons.phishing), ('باستا', Icons.ramen_dining),
+  ('حلويات', Icons.cake_outlined), ('قهوة ومشروبات', Icons.coffee_outlined),
+  ('فطور', Icons.breakfast_dining), ('مندي وريزو', Icons.dinner_dining),
+  ('سلطات وصحي', Icons.eco_outlined), ('ستيك', Icons.restaurant),
+  ('شوربات', Icons.soup_kitchen),
 ];
 
-// مفتوح الآن؟ من نص أوقات الدوام مثل ١٠ صباحاً - ١٢ منتصف الليل
-bool isOpenNow(Restaurant r) {
-  final h = r.hours;
-  if (h.contains('٢٤') || h.contains('24')) return true;
-  final now = DateTime.now().hour;
-  // تقدير بسيط: أغلب المطاعم 10 صباحاً إلى 12 ليلاً
-  return now >= 10 || now < 1;
+bool? restaurantOpenStatus(Restaurant r) => dailyOpeningStatus(r.hours, DateTime.now());
+bool isOpenNow(Restaurant r) => restaurantOpenStatus(r) == true;
+
+Iterable<String> _restaurantSearchFields(Restaurant r) sync* {
+  yield r.name; yield r.cuisine; yield r.area; yield r.description;
+  if (r.city != null) { yield r.city!; }
+  yield* r.tags;
+  for (final item in r.menu) { yield item.name; yield item.description; }
+}
+
+bool _matchesRestaurant(Restaurant r, String query, String? city) =>
+    !r.isExpired && matchesDiscoveryCity(city, r.city ?? r.area) &&
+    matchesDishSearch(query, _restaurantSearchFields(r));
+
+int _compareRestaurants(Restaurant a, Restaurant b) {
+  final distance = (distanceKm(a) ?? double.infinity).compareTo(distanceKm(b) ?? double.infinity);
+  if (distance != 0) return distance;
+  return (b.featured ? 1 : 0).compareTo(a.featured ? 1 : 0);
 }
 
 final ValueNotifier<String> dishQuery = ValueNotifier('');
@@ -416,7 +461,7 @@ double? userLat;
 double? userLng;
 
 double? distanceKm(Restaurant r) {
-  if (userLat == null || userLng == null || r.lat == null || r.lng == null) return null;
+  if (r.isDemo || userLat == null || userLng == null || r.lat == null || r.lng == null) return null;
   return Geolocator.distanceBetween(userLat!, userLng!, r.lat!, r.lng!) / 1000;
 }
 
@@ -498,6 +543,9 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
+  int _discoverySection = 0; // 0=discover, 1=food, 2=events
+  String? _city;
+  final _restaurantLoad = refreshPublishedRestaurants();
   final Set<String> _favRestaurants = {};
   final Set<String> _favEvenings = {};
 
@@ -513,55 +561,53 @@ class _HomeShellState extends State<HomeShell> {
             : _favEvenings.add(id);
       });
 
+  void _openDiscovery(int section) => setState(() { _tab = 0; _discoverySection = section; });
+  void _selectCity(String? city) => setState(() => _city = city);
+
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      HomePage(
-        onOpenRestaurants: () => setState(() => _tab = 1),
-        onOpenEvenings: () => setState(() => _tab = 3),
-        favRestaurants: _favRestaurants,
-        onToggleRestaurant: _toggleRestaurant,
-      ),
-      DishesPage(
-        favRestaurants: _favRestaurants,
-        onToggleRestaurant: _toggleRestaurant,
-      ),
-      const MapPage(),
-      EveningsPage(
-        favEvenings: _favEvenings,
-        onToggleEvening: _toggleEvening,
-      ),
-      OffersPage(
-        favRestaurants: _favRestaurants,
-        onToggleRestaurant: _toggleRestaurant,
-      ),
-      FavoritesPage(
-        favRestaurants: _favRestaurants,
-        favEvenings: _favEvenings,
-        onToggleRestaurant: _toggleRestaurant,
-        onToggleEvening: _toggleEvening,
-      ),
-      const AccountPage(),
-    ];
-
-    return Scaffold(
-      body: SafeArea(child: pages[_tab]),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        backgroundColor: kCard,
-        indicatorColor: kLightGold,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.explore_outlined), label: 'اكتشف'),
-          NavigationDestination(icon: Icon(Icons.restaurant_menu_outlined), label: 'الأكلات'),
-          NavigationDestination(icon: Icon(Icons.map_outlined), label: 'الخريطة'),
-          NavigationDestination(icon: Icon(Icons.nightlife_outlined), label: 'الأمسيات'),
-          NavigationDestination(icon: Icon(Icons.local_offer_outlined), label: 'العروض'),
-          NavigationDestination(icon: Icon(Icons.favorite_border), label: 'المفضلة'),
-          NavigationDestination(icon: Icon(Icons.person_outline), label: 'حسابي'),
-        ],
-      ),
-    );
+    // Depend explicitly on the inherited theme so const navigation children
+    // rebuild when day/night switches, including global artwork colors.
+    Theme.of(context);
+    return FutureBuilder<void>(future: _restaurantLoad, builder: (context, snapshot) {
+      final Widget discovery = switch (_discoverySection) {
+        1 => DishesPage(favRestaurants: _favRestaurants, onToggleRestaurant: _toggleRestaurant,
+          city: _city, onCityChanged: _selectCity, onBack: () => _openDiscovery(0)),
+        2 => EveningsPage(favEvenings: _favEvenings, onToggleEvening: _toggleEvening, onBack: () => _openDiscovery(0)),
+        _ => HomePage(
+          onOpenRestaurants: () => _openDiscovery(1),
+          onOpenEvenings: () => _openDiscovery(2),
+          onOpenMap: () => setState(() => _tab = 1),
+          onOpenOffers: () => setState(() => _tab = 2),
+          city: _city, onCityChanged: _selectCity,
+          favRestaurants: _favRestaurants, onToggleRestaurant: _toggleRestaurant,
+          favEvenings: _favEvenings, onToggleEvening: _toggleEvening,
+          loadingRestaurants: snapshot.connectionState != ConnectionState.done,
+        ),
+      };
+      final pages = [
+        discovery,
+        MapPage(city: _city),
+        OffersPage(favRestaurants: _favRestaurants, onToggleRestaurant: _toggleRestaurant),
+        FavoritesPage(favRestaurants: _favRestaurants, favEvenings: _favEvenings,
+          onToggleRestaurant: _toggleRestaurant, onToggleEvening: _toggleEvening),
+        const AccountPage(),
+      ];
+      return Scaffold(
+        body: SafeArea(child: pages[_tab]),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _tab,
+          onDestinationSelected: (i) => setState(() { _tab = i; if(i == 0) _discoverySection = 0; }),
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: 'اكتشف'),
+            NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map), label: 'الخريطة'),
+            NavigationDestination(icon: Icon(Icons.local_offer_outlined), selectedIcon: Icon(Icons.local_offer), label: 'العروض'),
+            NavigationDestination(icon: Icon(Icons.favorite_border), selectedIcon: Icon(Icons.favorite), label: 'المفضلة'),
+            NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'حسابي'),
+          ],
+        ),
+      );
+    });
   }
 }
 
@@ -581,8 +627,8 @@ class DemoBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: kGold),
       ),
-      child: const Text('مثال للعرض',
-          style: TextStyle(fontSize: 11, color: Colors.black, fontWeight: FontWeight.w600)),
+      child: Text('مثال للعرض',
+          style: TextStyle(fontSize: 11, color: kDarkGold, fontWeight: FontWeight.w600)),
     );
   }
 }
@@ -611,215 +657,212 @@ class Logo extends StatelessWidget {
 // الصفحة الرئيسية
 // ---------------------------------------------------------------------------
 
+class CitySelector extends StatelessWidget {
+  const CitySelector({super.key, required this.city, required this.onChanged});
+  final String? city;
+  final ValueChanged<String?> onChanged;
+  @override
+  Widget build(BuildContext context) => DropdownButtonFormField<String>(
+    isExpanded: true,
+    initialValue: city ?? '',
+    decoration: InputDecoration(labelText: 'المدينة', prefixIcon: Icon(Icons.location_city, color: kDarkGold)),
+    items: [const DropdownMenuItem(value: '', child: Text('كل العراق')),
+      for (final name in discoveryCities) DropdownMenuItem(value: name, child: Text(name))],
+    onChanged: (value) => onChanged(value == null || value.isEmpty ? null : value),
+  );
+}
+
+class _ResponsiveList extends StatelessWidget {
+  const _ResponsiveList({required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Center(child: ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 1120),
+    child: ListView(padding: const EdgeInsets.all(20), children: children),
+  ));
+}
+
+class _EmptyDiscovery extends StatelessWidget {
+  const _EmptyDiscovery({required this.title, required this.message, required this.icon,
+    this.actionLabel, this.onAction});
+  final IconData icon;
+  final String title, message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  @override
+  Widget build(BuildContext context) => Card(
+    color: kCard, elevation: 0,
+    child: Padding(padding: const EdgeInsets.all(20), child: Column(children: [
+      Icon(icon, size: 34, color: kDarkGold), const SizedBox(height: 8),
+      Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+      const SizedBox(height: 6), Text(message, textAlign: TextAlign.center, style: TextStyle(color: kMuted, height: 1.5)),
+      if (onAction != null && actionLabel != null) ...[
+        const SizedBox(height: 12), OutlinedButton(onPressed: onAction, child: Text(actionLabel!)),
+      ],
+    ])),
+  );
+}
+
 class HomePage extends StatelessWidget {
   const HomePage({
     super.key,
     required this.onOpenRestaurants,
     required this.onOpenEvenings,
+    required this.onOpenMap,
+    required this.onOpenOffers,
+    required this.city,
+    required this.onCityChanged,
     required this.favRestaurants,
     required this.onToggleRestaurant,
+    required this.favEvenings,
+    required this.onToggleEvening,
+    required this.loadingRestaurants,
   });
 
-  final VoidCallback onOpenRestaurants;
-  final VoidCallback onOpenEvenings;
-  final Set<String> favRestaurants;
-  final ValueChanged<String> onToggleRestaurant;
+  final VoidCallback onOpenRestaurants, onOpenEvenings, onOpenMap, onOpenOffers;
+  final String? city;
+  final ValueChanged<String?> onCityChanged;
+  final Set<String> favRestaurants, favEvenings;
+  final ValueChanged<String> onToggleRestaurant, onToggleEvening;
+  final bool loadingRestaurants;
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Row(children: [
-          IconButton(
-            icon: Icon(Icons.notifications_outlined, color: kDarkGold),
-            tooltip: 'الإشعارات',
-            onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const NotificationsPage())),
-          ),
-          const Spacer(),
-          Text(DateTime.now().hour < 12 ? 'صباح الخير ☀️' : 'مساء الخير 🌙',
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(width: 8),
+    final nearby = allRestaurants.where((r) => _matchesRestaurant(r, '', city)).toList()..sort(_compareRestaurants);
+    final hasLive = nearby.any((r) => !r.isDemo);
+    final featured = nearby.where((r) => r.featured && !r.isDemo).take(2).toList();
+    void browseFood() { dishQuery.value = ''; onOpenRestaurants(); }
+    return _ResponsiveList(children: [
+      Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8, runSpacing: 4, children: [
+        Text(DateTime.now().toUtc().add(const Duration(hours: 3)).hour < 12 ? 'صباح الخير ☀️' : 'مساء الخير 🌙',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: kInk)),
+        Row(mainAxisSize: MainAxisSize.min, children: [
           const ThemeToggle(),
+          IconButton(icon: Icon(Icons.notifications_outlined, color: kDarkGold), tooltip: 'الإشعارات',
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsPage()))),
         ]),
-        const SizedBox(height: 16),
-        Center(
-          child: Text('وين نروح؟',
-              style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.bold,
-                  color: kInk)),
-        ),
-        Center(
-          child: Text('مطاعم وأماكن وأمسيات… بدون حيرة',
-              style: TextStyle(color: kMuted)),
-        ),
-        const SizedBox(height: 20),
-        TextField(
-          decoration: InputDecoration(
-            hintText: 'ابحث عن أكلة محددة… كباب، بيتزا، دولمة',
-            prefixIcon: Icon(Icons.search, color: kDarkGold),
-          ),
-          onSubmitted: (v) { dishQuery.value = v.trim(); onOpenRestaurants(); },
-        ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: () async {
-            final ok = await requestUserLocation();
-            if (!context.mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: Text(ok
-                    ? 'تم تحديد موقعك، راح نرتب الأماكن الأقرب إليك أولاً'
-                    : 'ما كدرنا نحدد الموقع، فعّل إذن الموقع من المتصفح')));
-            onOpenRestaurants();
-          },
-          icon: const Icon(Icons.my_location_outlined),
-          label: const Text('حدد موقعي واعرض الأقرب إلي'),
-          style: OutlinedButton.styleFrom(foregroundColor: kDarkGold, side: BorderSide(color: kGold)),
-        ),
-        const SizedBox(height: 24),
-        const Align(alignment: AlignmentDirectional.centerStart,
-            child: Text('شنو تشتهي الليلة؟',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold))),
-        const SizedBox(height: 12),
-        GridView.count(
-          crossAxisCount: 3,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          childAspectRatio: 0.82,
+      ]),
+      const SizedBox(height: 16),
+      Row(children: [
+        const Logo(size: 72), const SizedBox(width: 14),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('وين نروح؟', style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold, color: kInk)),
+          Text('مطاعم وأماكن وأمسيات… بدون حيرة', style: TextStyle(color: kMuted, height: 1.4)),
+        ])),
+      ]),
+      const SizedBox(height: 20),
+      TextFormField(
+        initialValue: dishQuery.value,
+        decoration: InputDecoration(hintText: 'ابحث عن أكلة أو مطعم…', prefixIcon: Icon(Icons.search, color: kDarkGold), suffixIcon: IconButton(tooltip: 'بحث', icon: Icon(Icons.arrow_forward, color: kDarkGold), onPressed: onOpenRestaurants)),
+        textInputAction: TextInputAction.search,
+        onChanged: (value) => dishQuery.value = value.trim(),
+        onFieldSubmitted: (value) { dishQuery.value = value.trim(); onOpenRestaurants(); },
+      ),
+      const SizedBox(height: 12),
+      CitySelector(city: city, onChanged: onCityChanged),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: () async {
+          final ok = await requestUserLocation();
+          if (!context.mounted) return;
+          if (ok) onCityChanged(null);
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok
+              ? 'تم تحديد موقعك. راح نرتب الأماكن الفعلية حسب المسافة.'
+              : 'الموقع غير متاح؛ تگدر تختار المدينة يدوياً.')));
+          if (ok) browseFood();
+        },
+        icon: const Icon(Icons.my_location_outlined), label: const Text('حدد موقعي واعرض الأقرب إلي'),
+      ),
+      const SizedBox(height: 16),
+      Row(children: [
+        Expanded(child: _BigCard(icon: Icons.restaurant_menu, title: 'وين ناكل؟', subtitle: 'مطاعم وأكلات', onTap: browseFood)),
+        const SizedBox(width: 10),
+        Expanded(child: _BigCard(icon: Icons.nightlife_outlined, title: 'أمسيات', subtitle: 'فعاليات وطلعات', onTap: onOpenEvenings)),
+      ]),
+      const SizedBox(height: 10),
+      Row(children: [
+        Expanded(child: _BigCard(icon: Icons.account_balance_outlined, title: 'أماكن تاريخية', subtitle: 'استكشف العراق',
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HistoricalPlacesPage())))),
+        const SizedBox(width: 10),
+        Expanded(child: _BigCard(icon: Icons.map_outlined, title: 'الخريطة', subtitle: 'اكتشف الأماكن', onTap: onOpenMap)),
+      ]),
+      const SizedBox(height: 24),
+      Text('شنو تشتهي اليوم؟', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+      const SizedBox(height: 12),
+      LayoutBuilder(builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 820 ? 5 : (constraints.maxWidth >= 510 ? 4 : 3);
+        return GridView.count(
+          crossAxisCount: columns, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 1.15,
           children: [
-            for (final (name, image) in foodCategories)
-              InkWell(
+            for (final (name, icon) in foodCategories)
+              Semantics(button: true, label: name, child: InkWell(
                 onTap: () { dishQuery.value = name; onOpenRestaurants(); },
-                borderRadius: BorderRadius.circular(16),
-                child: Column(children: [
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: Image.network(image, width: double.infinity, height: double.infinity, fit: BoxFit.cover,
-                          loadingBuilder: (_, child, progress) => progress == null ? child
-                              : Container(color: kLightGold, alignment: Alignment.center,
-                                  child: CircularProgressIndicator(color: kDarkGold)),
-                          errorBuilder: (_, __, ___) => Container(color: kLightGold, alignment: Alignment.center,
-                              child: Icon(Icons.restaurant, color: kDarkGold, size: 36))),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                ]),
-              ),
+                borderRadius: BorderRadius.circular(14),
+                child: DecoratedBox(decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: kDarkGold.withValues(alpha: 0.35))),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Container(padding: const EdgeInsets.all(11), decoration: BoxDecoration(color: kLightGold, shape: BoxShape.circle),
+                      child: Icon(icon, color: kDarkGold, size: 30)),
+                    const SizedBox(height: 6),
+                    Flexible(child: Text(name, maxLines: 2, textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: kInk))),
+                  ])),
+              )),
           ],
-        ),
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: _BigCard(
-                icon: Icons.restaurant,
-                title: 'وين ناكل؟',
-                subtitle: 'مطاعم وكافيهات',
-                onTap: onOpenRestaurants,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _BigCard(
-                icon: Icons.explore,
-                title: 'وين نروح؟',
-                subtitle: 'أماكن وأمسيات',
-                onTap: onOpenEvenings,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(child: _BigCard(
-              icon: Icons.account_balance_outlined,
-              title: 'أماكن تاريخية',
-              subtitle: '٢٠ مكاناً من كل العراق',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const HistoricalPlacesPage())),
-            )),
-            const SizedBox(width: 12),
-            Expanded(child: _BigCard(
-              icon: Icons.map_outlined,
-              title: 'الخريطة',
-              subtitle: 'الأماكن القريبة منك',
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const MapPage())),
-            )),
-          ],
-        ),
-        const SizedBox(height: 28),
-        const Text('مطاعم قريبة منك',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 4),
-        Text('البيانات الحالية أمثلة للعرض فقط، وستُستبدل بمطاعم حقيقية.',
-            style: TextStyle(color: kMuted, fontSize: 13)),
-        const SizedBox(height: 12),
-        for (final r in ([...allRestaurants]..sort((a,b)=>(b.featured?1:0).compareTo(a.featured?1:0))).take(3))
-          RestaurantCard(
-            restaurant: r,
-            isFavorite: favRestaurants.contains(r.id),
-            onToggleFavorite: () => onToggleRestaurant(r.id),
-          ),
-        const SizedBox(height: 16),
-        const Text('طلعة الليلة — أمسيات قريبة',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
-        for (final e in demoEvenings.take(2))
-          EveningCard(evening: e, isFavorite: false, onToggleFavorite: () {}),
-      ],
-    );
+        );
+      }),
+      const SizedBox(height: 24),
+      Row(children: [
+        Expanded(child: Text(userLat != null && hasLive ? 'مطاعم قريبة منك' : 'مطاعم مقترحة',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold))),
+        TextButton(onPressed: browseFood, child: const Text('شوف الكل')),
+      ]),
+      if (loadingRestaurants) const LinearProgressIndicator(),
+      if (nearby.any((r) => r.isDemo))
+        Text('المطاعم الموسومة «مثال للعرض» بيانات تجريبية وليست مطاعم فعلية.', style: TextStyle(color: kMuted, fontSize: 13)),
+      const SizedBox(height: 8),
+      if (nearby.isEmpty) _EmptyDiscovery(icon: Icons.restaurant_outlined, title: 'ماكو مطاعم منشورة في هذا الاختيار',
+        message: 'اختار مدينة أخرى أو اعرض كل العراق. المطاعم تظهر بعد موافقة الإدارة.',
+        actionLabel: 'كل العراق', onAction: city == null ? null : () => onCityChanged(null)),
+      for (final r in nearby.take(3))
+        RestaurantCard(restaurant: r, isFavorite: favRestaurants.contains(r.id), onToggleFavorite: () => onToggleRestaurant(r.id)),
+      const SizedBox(height: 16),
+      Row(children: [
+        Expanded(child: Text('العروض', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold))),
+        TextButton(onPressed: onOpenOffers, child: const Text('العروض كلها')),
+      ]),
+      if (featured.isEmpty) _EmptyDiscovery(icon: Icons.local_offer_outlined, title: 'العروض قريباً',
+        message: 'العروض المنشورة راح تظهر هنا، بدون إعلانات وهمية.')
+      else for (final r in featured) RestaurantCard(restaurant: r, isFavorite: favRestaurants.contains(r.id), onToggleFavorite: () => onToggleRestaurant(r.id)),
+      const SizedBox(height: 16),
+      Row(children: [
+        Expanded(child: Text('طلعة الليلة — أمسيات', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold))),
+        TextButton(onPressed: onOpenEvenings, child: const Text('كل الأمسيات')),
+      ]),
+      for (final e in demoEvenings.take(2)) EveningCard(evening: e,
+        isFavorite: favEvenings.contains(e.id), onToggleFavorite: () => onToggleEvening(e.id)),
+    ]);
   }
 }
 
 class _BigCard extends StatelessWidget {
-  const _BigCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
+  const _BigCard({required this.icon, required this.title, required this.subtitle, required this.onTap});
   final IconData icon;
-  final String title;
-  final String subtitle;
+  final String title, subtitle;
   final VoidCallback onTap;
-
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          gradient: kShinyGold,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: const [BoxShadow(color: Color(0x66D4AF37), blurRadius: 18, offset: Offset(0, 6))],
-        ),
-        child: Column(
-          children: [
-            Icon(icon, size: 40, color: Colors.black),
-            const SizedBox(height: 10),
-            Text(title,
-                style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black)),
-            Text(subtitle,
-                style: const TextStyle(color: Colors.black)),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Card(
+    color: kCard, elevation: 0, clipBehavior: Clip.antiAlias, margin: EdgeInsets.zero,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: kDarkGold.withValues(alpha: 0.45))),
+    child: InkWell(onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+      child: Column(children: [
+        Icon(icon, size: 28, color: kDarkGold), const SizedBox(height: 6),
+        Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: kInk)),
+        Text(subtitle, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: kMuted)),
+      ]))),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -847,18 +890,16 @@ class _RestaurantsPageState extends State<RestaurantsPage> {
   static const _filters = ['الكل', 'عراقي', 'شرقي', 'كافيه', 'عائلي', 'توصيل'];
 
   @override
+  void dispose() { _searchController.dispose(); super.dispose(); }
+
+  @override
   Widget build(BuildContext context) {
     final results = ([...allRestaurants.where((r) => !r.isExpired)]..sort((a,b){ final f=(b.featured?1:0).compareTo(a.featured?1:0); if(f!=0) return f; final da=distanceKm(a)??1e9; final db=distanceKm(b)??1e9; return da.compareTo(db); })).where((r) {
       final matchesFilter = _filter == 'الكل' ||
           r.cuisine == _filter ||
           r.tags.contains(_filter);
       final q = _query.trim();
-      final matchesQuery = q.isEmpty ||
-          r.name.contains(q) ||
-          r.cuisine.contains(q) ||
-          r.area.contains(q) ||
-          r.description.contains(q);
-      return matchesFilter && matchesQuery;
+      return matchesFilter && matchesDishSearch(q, _restaurantSearchFields(r));
     }).toList();
 
     return ListView(
@@ -866,10 +907,11 @@ class _RestaurantsPageState extends State<RestaurantsPage> {
       children: [
         const Text('وين ناكل؟',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-        Text('كل المطاعم المعروضة حاليًا أمثلة للعرض فقط.',
+        Text('المطاعم الموسومة «مثال للعرض» بيانات تجريبية.',
             style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         TextField(
+          controller: _searchController,
           decoration: InputDecoration(
             hintText: 'ابحث هنا…',
             prefixIcon: Icon(Icons.search, color: kDarkGold),
@@ -908,89 +950,96 @@ class _RestaurantsPageState extends State<RestaurantsPage> {
   }
 }
 
-class RestaurantCard extends StatelessWidget {
-  const RestaurantCard({
-    super.key,
-    required this.restaurant,
-    required this.isFavorite,
-    required this.onToggleFavorite,
-  });
-
+class RestaurantCard extends StatefulWidget {
+  const RestaurantCard({super.key, required this.restaurant, required this.isFavorite, required this.onToggleFavorite});
   final Restaurant restaurant;
   final bool isFavorite;
   final VoidCallback onToggleFavorite;
+  @override
+  State<RestaurantCard> createState() => _RestaurantCardState();
+}
 
+class _RestaurantCardState extends State<RestaurantCard> {
+  late Future<double> _rating = _loadRating();
+  Future<double> _loadRating() => widget.restaurant.isDemo
+      ? Future.value(0) : FirebaseServiceMore.averageRating(widget.restaurant.id);
+  @override
+  void didUpdateWidget(covariant RestaurantCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.restaurant.id != widget.restaurant.id) _rating = _loadRating();
+  }
+  void _openDetails() => Navigator.push(context, MaterialPageRoute(builder: (_) => RestaurantDetailPage(
+    restaurant: widget.restaurant, isFavorite: widget.isFavorite, onToggleFavorite: widget.onToggleFavorite,
+  )));
   @override
   Widget build(BuildContext context) {
-    final r = restaurant;
+    final r = widget.restaurant;
+    final distance = distanceKm(r);
+    final open = r.isDemo ? null : restaurantOpenStatus(r);
+    final artwork = Container(height: 126, color: kLightGold, alignment: Alignment.center,
+      child: Icon(Icons.restaurant_menu, color: kDarkGold, size: 40));
+    final thumbnail = r.photoUrl != null && !r.isDemo ? Image.network(r.photoUrl!, height: 126, width: double.infinity,
+      fit: BoxFit.cover, frameBuilder: (context, child, frame, sync) => sync || frame != null ? child : artwork,
+      errorBuilder: (_, __, ___) => artwork) : artwork;
     return Card(
-      color: kCard,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFF6B5A24)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(children: [
-        if (r.photoUrl != null)
-          Image.network(r.photoUrl!, height: 190, width: double.infinity, fit: BoxFit.cover,
-              loadingBuilder: (_, child, progress) => progress == null ? child
-                  : Container(height: 190, color: kLightGold, alignment: Alignment.center,
-                      child: CircularProgressIndicator(color: kDarkGold)),
-              errorBuilder: (_, __, ___) => Container(height: 190, color: kLightGold, alignment: Alignment.center,
-                  child: Icon(Icons.restaurant, size: 48, color: kDarkGold))),
-        ListTile(
-        contentPadding: const EdgeInsets.all(16),
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(r.name,
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold, color: kInk)),
-            ),
-            if (r.featured)
-              Chip(
-                label: const Text('إعلان مميز', style: TextStyle(fontSize: 11, color: Colors.black, fontWeight: FontWeight.w600)),
-                avatar: const Icon(Icons.star, size: 14, color: Colors.black),
-                backgroundColor: kLightGold,
-                side: BorderSide(color: kGold),
-                visualDensity: VisualDensity.compact,
-              )
-            else if (r.id.startsWith('r'))
-              const DemoBadge(),
-          ],
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            '${r.cuisine} • ${r.area}\n'
-            '${r.hasDelivery ? 'بيه توصيل' : 'بدون توصيل'}${r.hasEvenings ? ' • بيه أمسيات' : ''}'
-            '${distanceKm(r) != null ? ' • يبعد ${distanceKm(r)!.toStringAsFixed(1)} كم' : ''}',
-            style: TextStyle(color: kMuted, height: 1.5),
-          ),
-        ),
-        trailing: IconButton(
-          icon: Icon(
-            isFavorite ? Icons.favorite : Icons.favorite_border,
-            color: kDarkGold,
-          ),
-          onPressed: onToggleFavorite,
-        ),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => RestaurantDetailPage(
-              restaurant: r,
-              isFavorite: isFavorite,
-              onToggleFavorite: onToggleFavorite,
-            ),
-          ),
-        ),
-        ),
-      ]),
+      color: kCard, elevation: 0, clipBehavior: Clip.antiAlias, margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: kDarkGold.withValues(alpha: 0.4))),
+      child: InkWell(onTap: _openDetails, child: LayoutBuilder(builder: (context, constraints) {
+        final body = Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(r.name, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: kInk))),
+            IconButton(tooltip: widget.isFavorite ? 'إزالة من المفضلة' : 'إضافة للمفضلة',
+              icon: Icon(widget.isFavorite ? Icons.favorite : Icons.favorite_border, color: kDarkGold), onPressed: widget.onToggleFavorite),
+          ]),
+          if (r.isDemo) const DemoBadge()
+          else if (r.featured) Text('★ إعلان مميز', style: TextStyle(fontSize: 12, color: kDarkGold, fontWeight: FontWeight.w600)),
+          Text('${r.cuisine} • ${r.area.isNotEmpty ? r.area : 'العنوان غير محدد'}', style: TextStyle(color: kMuted, height: 1.4)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 12, runSpacing: 8, children: [
+            _RestaurantMeta(Icons.payments_outlined, r.priceLevel == '—' ? 'السعر غير محدد' : 'الأسعار: ${r.priceLevel}'),
+            if (distance != null) _RestaurantMeta(Icons.place_outlined, '${distance.toStringAsFixed(1)} كم'),
+            if (open != null) _RestaurantMeta(Icons.schedule_outlined, open ? 'مفتوح حسب الدوام' : 'مغلق حسب الدوام')
+            else if (!r.isDemo) const _RestaurantMeta(Icons.schedule_outlined, 'الدوام غير مؤكد'),
+            if (r.hasDelivery) const _RestaurantMeta(Icons.delivery_dining_outlined, 'بيه توصيل'),
+            if (r.hasEvenings) const _RestaurantMeta(Icons.nightlife_outlined, 'أمسيات'),
+            if (!r.isDemo) FutureBuilder<double>(future: _rating, builder: (context, snap) => _RestaurantMeta(
+              Icons.star_border, (snap.data ?? 0) > 0 ? '${snap.data!.toStringAsFixed(1)} / 5' : 'لا تقييم بعد')),
+          ]),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, children: [
+            TextButton.icon(onPressed: _openDetails, icon: const Icon(Icons.restaurant_menu_outlined, size: 18), label: const Text('التفاصيل والمنيو')),
+            if (!r.isDemo && r.lat != null && r.lng != null)
+              TextButton.icon(onPressed: () => showDirectionsChooser(context, r.lat!, r.lng!, r.name),
+                icon: const Icon(Icons.directions_outlined, size: 18), label: const Text('الاتجاهات')),
+          ]),
+        ]));
+        if (constraints.maxWidth >= 630) {
+          return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+            SizedBox(width: 190, child: thumbnail), Expanded(child: body),
+          ]);
+        }
+        return Column(children: [thumbnail, body]);
+      })),
     );
   }
+}
+
+class _RestaurantMeta extends StatelessWidget {
+  const _RestaurantMeta(this.icon, this.label);
+  final IconData icon;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+    Icon(icon, size: 16, color: kDarkGold), const SizedBox(width: 4), Text(label, style: TextStyle(color: kInk, fontSize: 12)),
+  ]);
+}
+
+String? _whatsappNumber(String phone) {
+  final digits = asciiTimeDigits(phone).replaceAll(RegExp(r'[^0-9]'), '');
+  if (digits.startsWith('07') && digits.length == 11) return '964${digits.substring(1)}';
+  if (digits.startsWith('9647') && digits.length == 13) return digits;
+  if (digits.startsWith('009647') && digits.length == 15) return digits.substring(2);
+  return null;
 }
 
 class RestaurantDetailPage extends StatefulWidget {
@@ -1019,7 +1068,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
   @override
   void initState() {
     super.initState();
-    _loadSocial();
+    if (!widget.restaurant.isDemo) _loadSocial();
   }
 
   Future<void> _loadSocial() async {
@@ -1061,8 +1110,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
                     style: const TextStyle(
                         fontSize: 26, fontWeight: FontWeight.bold)),
               ),
-              const SizedBox(width: 8),
-              const DemoBadge(),
+              if (r.isDemo) ...[const SizedBox(width: 8), const DemoBadge()],
             ],
           ),
           if (r.galleryUrls.isNotEmpty) ...[
@@ -1087,12 +1135,13 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
           _InfoRow(Icons.family_restroom_outlined, 'عائلي',
               r.familyFriendly ? 'مناسب للعائلات' : 'قعدة هادئة'),
           _InfoRow(Icons.schedule_outlined, 'أوقات الدوام', r.hours),
+          _InfoRow(Icons.payments_outlined, 'الأسعار', r.priceLevel),
           _InfoRow(Icons.groups_outlined, 'مناسب للمجموعات', r.groupsFriendly ? 'نعم' : 'لا'),
           _InfoRow(Icons.local_parking_outlined, 'مواقف سيارات', r.hasParking ? 'متوفرة' : 'غير متوفرة'),
           _InfoRow(Icons.child_friendly_outlined, 'مناسب للأطفال', r.kidsFriendly ? 'نعم' : 'لا'),
           _InfoRow(Icons.deck_outlined, 'جلسات خارجية', r.outdoorSeating ? 'حديقة / تراس' : 'داخلية'),
           _InfoRow(Icons.event_seat_outlined, 'حجز طاولة', r.hasBooking ? 'متوفر' : 'غير متوفر'),
-          _InfoRow(Icons.phone_outlined, 'التواصل', r.phone),
+          if (!r.isDemo && r.phone.isNotEmpty) _InfoRow(Icons.phone_outlined, 'التواصل', r.phone),
           const SizedBox(height: 20),
           const Text('قائمة الأكل',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
@@ -1120,11 +1169,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
                   style: FilledButton.styleFrom(
                       backgroundColor: kGold,
                       foregroundColor: Colors.black),
-                  onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text(
-                            'هذا مثال للعرض — التواصل الحقيقي يُفعَّل مع بيانات المطعم الفعلية.')),
-                  ),
+                  onPressed: r.isDemo || r.phone.isEmpty ? null : () => launchUrl(Uri(scheme: 'tel', path: asciiTimeDigits(r.phone).replaceAll(RegExp(r'[^0-9+]'), ''))),
                   icon: const Icon(Icons.phone_outlined),
                   label: const Text('اتصال / حجز'),
                 ),
@@ -1142,25 +1187,26 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
             ],
           ),
           const SizedBox(height: 16),
-          _RatingStars(restaurantId: r.id),
+          if (!r.isDemo) _RatingStars(restaurantId: r.id),
           const SizedBox(height: 8),
           Wrap(spacing: 10, runSpacing: 10, children: [
-            if (r.lat != null && r.lng != null)
+            if (!r.isDemo && r.lat != null && r.lng != null)
               OutlinedButton.icon(
                 onPressed: () => showDirectionsChooser(context, r.lat!, r.lng!, r.name),
                 icon: const Icon(Icons.directions_outlined),
                 label: const Text('الاتجاهات'),
                 style: OutlinedButton.styleFrom(foregroundColor: kDarkGold, side: BorderSide(color: kGold)),
               ),
-            OutlinedButton.icon(
+            if (!r.isDemo && _whatsappNumber(r.phone) != null) OutlinedButton.icon(
               onPressed: () => launchUrl(Uri.parse(
-                  'https://wa.me/${r.phone.replaceAll(RegExp(r'[^0-9]'), '')}'),
+                  'https://wa.me/${_whatsappNumber(r.phone)}'),
                   mode: LaunchMode.externalApplication),
               icon: const Icon(Icons.chat_outlined),
               label: const Text('واتساب'),
               style: OutlinedButton.styleFrom(foregroundColor: kDarkGold, side: BorderSide(color: kGold)),
             ),
           ]),
+          if (!r.isDemo) ...[
           const SizedBox(height: 8),
           Row(
             children: [
@@ -1231,6 +1277,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
               ),
             ],
           ),
+          ],
         ],
       ),
     );
@@ -1269,16 +1316,17 @@ class EveningsPage extends StatelessWidget {
     super.key,
     required this.favEvenings,
     required this.onToggleEvening,
+    this.onBack,
   });
 
   final Set<String> favEvenings;
   final ValueChanged<String> onToggleEvening;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
+    return _ResponsiveList(children: [
+        if (onBack != null) Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: onBack, icon: const Icon(Icons.arrow_back), label: const Text('رجوع للاكتشاف'))),
         const Text('أمسيات وفعاليات',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
         Text('كل الأمسيات المعروضة حاليًا أمثلة للعرض فقط.',
@@ -2243,16 +2291,22 @@ class HistoricalDetailPage extends StatelessWidget {
 
 // ---------- الخريطة ----------
 class MapPage extends StatelessWidget {
-  const MapPage({super.key});
+  const MapPage({super.key, this.city});
+  final String? city;
 
   @override
   Widget build(BuildContext context) {
-    final center = ll.LatLng(userLat ?? 33.3152, userLng ?? 44.3661);
+    final restaurants = allRestaurants.where((r) => !r.isDemo && !r.isExpired && r.lat != null && r.lng != null && matchesDiscoveryCity(city, r.city ?? r.area)).toList();
+    final places = allHistoricalPlaces.where((h) => matchesDiscoveryCity(city, h.city)).toList();
+    final cityCenter = city == null ? null : restaurants.isNotEmpty
+        ? ll.LatLng(restaurants.first.lat!, restaurants.first.lng!)
+        : places.isNotEmpty ? ll.LatLng(places.first.lat, places.first.lng) : null;
+    final center = cityCenter ?? ll.LatLng(userLat ?? 33.3152, userLng ?? 44.3661);
     return Scaffold(
-      appBar: AppBar(title: const Text('خريطة الأماكن')),
+      appBar: AppBar(title: Text(city == null ? 'خريطة الأماكن' : 'خريطة $city')),
       body: Stack(children: [
         FlutterMap(
-        options: MapOptions(initialCenter: center, initialZoom: userLat == null ? 6 : 12),
+        options: MapOptions(initialCenter: center, initialZoom: cityCenter != null ? 10 : userLat == null ? 6 : 12),
         children: [
           TileLayer(
             urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -2268,7 +2322,7 @@ class MapPage extends StatelessWidget {
                 width: 44, height: 44,
                 child: const Icon(Icons.my_location, color: Colors.blue, size: 36),
               ),
-            for (final r in allRestaurants.where((r) => r.lat != null && r.lng != null))
+            for (final r in restaurants)
               Marker(
                 point: ll.LatLng(r.lat!, r.lng!),
                 width: 44, height: 44,
@@ -2278,7 +2332,7 @@ class MapPage extends StatelessWidget {
                   child: Icon(Icons.restaurant, color: kDarkGold, size: 34),
                 ),
               ),
-            for (final h in allHistoricalPlaces)
+            for (final h in places)
               Marker(
                 point: ll.LatLng(h.lat, h.lng),
                 width: 44, height: 44,
@@ -2295,8 +2349,8 @@ class MapPage extends StatelessWidget {
           top: 12, start: 12,
           child: Card(child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Text('🍽 مطعم   🏛 مكان تاريخي   📍 موقعك',
-                style: TextStyle(color: kInk, fontSize: 13)),
+            child: Text('🍽 مطعم   🏛 مكان تاريخي   📍 موقعك\nالمطاعم التجريبية لا تظهر على الخريطة.',
+                style: TextStyle(color: kInk, fontSize: 12)),
           )),
         ),
       ]),
@@ -2623,9 +2677,13 @@ class _PhotoCarouselState extends State<_PhotoCarousel> {
 
 // ---------- الأكلات: بحث حسب الوجبة ----------
 class DishesPage extends StatefulWidget {
-  const DishesPage({super.key, required this.favRestaurants, required this.onToggleRestaurant});
+  const DishesPage({super.key, required this.favRestaurants, required this.onToggleRestaurant,
+    this.city, this.onCityChanged, this.onBack});
   final Set<String> favRestaurants;
   final void Function(String id) onToggleRestaurant;
+  final String? city;
+  final ValueChanged<String?>? onCityChanged;
+  final VoidCallback? onBack;
   @override
   State<DishesPage> createState() => _DishesPageState();
 }
@@ -2638,88 +2696,76 @@ class _DishesPageState extends State<DishesPage> {
   bool _parking = false, _kids = false, _outdoor = false;
 
   @override
+  void dispose() { _searchController.dispose(); super.dispose(); }
+
+  void _clearFilters() => setState(() {
+    _query = ''; dishQuery.value = ''; _searchController.clear(); _maxKm = null;
+    _openNow = _family = _groups = _parking = _kids = _outdoor = false;
+  });
+
+  @override
   Widget build(BuildContext context) {
     final q = _query.trim();
-    var results = allRestaurants.where((r) => !r.isExpired).where((r) {
-      if (q.isNotEmpty &&
-          !r.name.contains(q) &&
-          !r.cuisine.contains(q) &&
-          !r.menu.any((m) => m.name.contains(q) || m.description.contains(q))) {
-        return false;
-      }
+    final results = allRestaurants.where((r) {
+      if (!_matchesRestaurant(r, q, widget.city)) return false;
       if (_maxKm != null && (distanceKm(r) == null || distanceKm(r)! > _maxKm!)) return false;
-      if (_openNow && !isOpenNow(r)) return false;
+      if (_openNow && (r.isDemo || !isOpenNow(r))) return false;
       if (_family && !r.familyFriendly) return false;
       if (_groups && !r.groupsFriendly) return false;
       if (_parking && !r.hasParking) return false;
       if (_kids && !r.kidsFriendly) return false;
       if (_outdoor && !r.outdoorSeating) return false;
       return true;
-    }).toList()
-      ..sort((a, b) {
-        final f = (b.featured ? 1 : 0).compareTo(a.featured ? 1 : 0);
-        if (f != 0) return f;
-        return (distanceKm(a) ?? 1e9).compareTo(distanceKm(b) ?? 1e9);
-      });
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        const Text('الأكلات', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 4),
-        Text('ابحث عن أكلة محددة، مثل كباب، وتظهر أقرب المطاعم التي تقدمها مرتبة حسب المسافة.',
-            style: TextStyle(color: kMuted, height: 1.5)),
-        const SizedBox(height: 14),
-        TextField(
-          controller: _searchController,
-          decoration: InputDecoration(
-            hintText: 'شنو تشتهي؟ كباب، بيتزا، دولمة…',
-            prefixIcon: Icon(Icons.search, color: kDarkGold),
-            border: const OutlineInputBorder(),
-          ),
-          onChanged: (v) => setState(() => _query = v),
-        ),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final km in [1.0, 3.0, 5.0, 10.0])
-            ChoiceChip(
-              label: Text('أقل من ${km.toInt()} كم',
-                  style: TextStyle(color: _maxKm == km ? Colors.black : kInk)),
-              selected: _maxKm == km,
-              onSelected: (_) => setState(() => _maxKm = _maxKm == km ? null : km),
-            ),
-          FilterChip(label: const Text('مفتوح الآن'), selected: _openNow,
-              onSelected: (v) => setState(() => _openNow = v)),
-          FilterChip(label: const Text('مناسب للعوائل'), selected: _family,
-              onSelected: (v) => setState(() => _family = v)),
-          FilterChip(label: const Text('مناسب للمجموعات'), selected: _groups,
-              onSelected: (v) => setState(() => _groups = v)),
-          FilterChip(label: const Text('مواقف سيارات'), selected: _parking,
-              onSelected: (v) => setState(() => _parking = v)),
-          FilterChip(label: const Text('مناسب للأطفال'), selected: _kids,
-              onSelected: (v) => setState(() => _kids = v)),
-          FilterChip(label: const Text('جلسات خارجية'), selected: _outdoor,
-              onSelected: (v) => setState(() => _outdoor = v)),
-        ]),
-        const SizedBox(height: 16),
-        if (results.isEmpty)
-          const Padding(padding: EdgeInsets.all(24),
-              child: Center(child: Text('ما لقينا مطعم يطابق بحثك والفلاتر… جرّب توسع المسافة'))),
-        for (final r in results) ...[
-          RestaurantCard(
-            restaurant: r,
-            isFavorite: widget.favRestaurants.contains(r.id),
-            onToggleFavorite: () => widget.onToggleRestaurant(r.id),
-          ),
-          if (q.isNotEmpty)
-            for (final m in r.menu.where((m) => m.name.contains(q)))
-              Padding(
-                padding: const EdgeInsetsDirectional.only(start: 16, bottom: 8),
-                child: Text('🍽 ${m.name} — ${m.price}',
-                    style: TextStyle(color: kDarkGold, fontWeight: FontWeight.w600)),
-              ),
-        ],
+    }).toList()..sort(_compareRestaurants);
+    return _ResponsiveList(children: [
+      if (widget.onBack != null)
+        Align(alignment: AlignmentDirectional.centerStart, child: TextButton.icon(onPressed: widget.onBack, icon: const Icon(Icons.arrow_back), label: const Text('رجوع للاكتشاف'))),
+      Text('الأكلات والمطاعم', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+      const SizedBox(height: 4),
+      Text('ابحث باسم الأكلة أو المطعم، وحدد مدينة أو استخدم موقعك لترتيب الأماكن الفعلية حسب المسافة.',
+          style: TextStyle(color: kMuted, height: 1.5)),
+      const SizedBox(height: 14),
+      TextField(
+        controller: _searchController,
+        decoration: InputDecoration(hintText: 'شنو تشتهي؟ كباب، بيتزا، دولمة…', prefixIcon: Icon(Icons.search, color: kDarkGold),
+          suffixIcon: _query.isEmpty ? null : IconButton(icon: const Icon(Icons.close), tooltip: 'مسح البحث', onPressed: () => setState(() { _searchController.clear(); _query = ''; dishQuery.value = ''; }))),
+        onChanged: (v) => setState(() { _query = v; dishQuery.value = v; }),
+      ),
+      const SizedBox(height: 10),
+      if (widget.onCityChanged != null) CitySelector(city: widget.city, onChanged: widget.onCityChanged!),
+      if (userLat == null || userLng == null) ...[
+        const SizedBox(height: 8),
+        OutlinedButton.icon(icon: const Icon(Icons.my_location_outlined), label: const Text('حدد الموقع لتفعيل فلتر المسافة'),
+          onPressed: () async {
+            final ok = await requestUserLocation();
+            if (!mounted || !context.mounted) return;
+            if (!ok) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الموقع غير متاح؛ اختار المدينة يدوياً.'))); return; }
+            setState(() {});
+          }),
       ],
-    );
+      const SizedBox(height: 12),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final km in [1.0, 3.0, 5.0, 10.0])
+          ChoiceChip(label: Text('أقل من ${km.toInt()} كم', style: TextStyle(color: _maxKm == km ? Colors.black : kInk)),
+            selected: _maxKm == km,
+            onSelected: userLat == null || userLng == null ? null : (_) => setState(() => _maxKm = _maxKm == km ? null : km)),
+        FilterChip(label: const Text('مفتوح الآن'), selected: _openNow, onSelected: (v) => setState(() => _openNow = v)),
+        FilterChip(label: const Text('مناسب للعوائل'), selected: _family, onSelected: (v) => setState(() => _family = v)),
+        FilterChip(label: const Text('مناسب للمجموعات'), selected: _groups, onSelected: (v) => setState(() => _groups = v)),
+        FilterChip(label: const Text('مواقف سيارات'), selected: _parking, onSelected: (v) => setState(() => _parking = v)),
+        FilterChip(label: const Text('مناسب للأطفال'), selected: _kids, onSelected: (v) => setState(() => _kids = v)),
+        FilterChip(label: const Text('جلسات خارجية'), selected: _outdoor, onSelected: (v) => setState(() => _outdoor = v)),
+      ]),
+      const SizedBox(height: 16),
+      Text('${results.length} نتيجة', style: TextStyle(color: kInk, fontWeight: FontWeight.w600)),
+      if (results.any((r) => r.isDemo)) Text('نتائج «مثال للعرض» بيانات تجريبية وليست مطاعم فعلية.', style: TextStyle(color: kMuted, fontSize: 13)),
+      const SizedBox(height: 8),
+      if (results.isEmpty) _EmptyDiscovery(icon: Icons.search_off, title: 'ما لقينا مطعم يطابق بحثك',
+        message: 'جرّب كلمة ثانية أو امسح الفلاتر. الأماكن الحقيقية تظهر عندما توافق الإدارة على نشرها.',
+        onAction: () { _clearFilters(); widget.onCityChanged?.call(null); }, actionLabel: 'مسح الفلاتر وعرض الكل'),
+      for (final r in results) RestaurantCard(restaurant: r, isFavorite: widget.favRestaurants.contains(r.id),
+        onToggleFavorite: () => widget.onToggleRestaurant(r.id)),
+    ]);
   }
 }
 
@@ -2731,10 +2777,8 @@ class OffersPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final featured = allRestaurants.where((r) => r.featured && !r.isExpired).toList();
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
+    final featured = allRestaurants.where((r) => r.featured && !r.isDemo && !r.isExpired).toList();
+    return _ResponsiveList(children: [
         const Text('العروض', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
         const SizedBox(height: 4),
         Text('خصومات وعروض المطاعم والإعلانات المميزة.',
@@ -2749,8 +2793,7 @@ class OffersPage extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         if (featured.isEmpty)
-          const Padding(padding: EdgeInsets.all(24),
-              child: Center(child: Text('بعد ماكو عروض مميزة منشورة. أول عرض راح يظهر هنا.'))),
+          const _EmptyDiscovery(icon: Icons.local_offer_outlined, title: 'بعد ماكو عروض منشورة', message: 'أول عرض فعلي توافق عليه الإدارة راح يظهر هنا.'),
         for (final r in featured)
           RestaurantCard(
             restaurant: r,
