@@ -145,6 +145,11 @@ class Restaurant {
     this.validUntil,
     this.galleryUrls = const [],
     this.hasEvenings = false,
+    this.groupsFriendly = false,
+    this.hasParking = false,
+    this.kidsFriendly = false,
+    this.outdoorSeating = false,
+    this.hasBooking = false,
   });
 
   final String id;
@@ -165,6 +170,11 @@ class Restaurant {
   final String? photoUrl;
   final List<String> galleryUrls; // حتى ١٠ صور
   final bool hasEvenings; // هل توجد أمسيات في المطعم
+  final bool groupsFriendly;
+  final bool hasParking;
+  final bool kidsFriendly;
+  final bool outdoorSeating;
+  final bool hasBooking;
   final DateTime? validUntil; // مدى الصلاحية يحدده الأدمن
   bool get isExpired => validUntil != null && DateTime.now().isAfter(validUntil!);
 
@@ -174,7 +184,7 @@ class Restaurant {
         hasDelivery: hasDelivery, familyFriendly: familyFriendly,
         hours: hours, phone: phone, menu: menu, tags: tags,
         featured: featured ?? this.featured,
-        lat: lat, lng: lng, photoUrl: photoUrl, galleryUrls: galleryUrls, hasEvenings: hasEvenings, validUntil: validUntil ?? this.validUntil,
+        lat: lat, lng: lng, photoUrl: photoUrl, galleryUrls: galleryUrls, hasEvenings: hasEvenings, groupsFriendly: groupsFriendly, hasParking: hasParking, kidsFriendly: kidsFriendly, outdoorSeating: outdoorSeating, hasBooking: hasBooking, validUntil: validUntil ?? this.validUntil,
       );
 }
 
@@ -308,6 +318,25 @@ const List<Evening> demoEvenings = [
 // بيانات قابلة للإدارة من لوحة الأدمن (تجريبية محلياً قبل ربط قاعدة بيانات)
 final List<Restaurant> allRestaurants = List.of(demoRestaurants);
 
+// تصنيفات الأكلات بالصور
+const List<(String, String)> foodCategories = [
+  ('مشاوي', 'https://kababerbil.com/wp-content/uploads/2023/09/menu-banner.jpg'),
+  ('بيتزا', 'https://static.vecteezy.com/system/resources/previews/009/428/808/original/pizza-shop-cartoon-icon-illustration-food-building-icon-concept-isolated-premium-flat-cartoon-style-vector.jpg'),
+  ('برغر', 'https://techfixated.com/wp-content/uploads/2026/11/Burger-and-fries-Mike-Unsplash-860x574.jpg'),
+  ('أكل عراقي', 'https://www.therecipepassport.com/assets/recipes/iraqi-dolma.webp'),
+  ('سوشي', 'https://img.goodfon.com/original/1024x768/9/ec/food-tasty-suchi-eda-sushi-vkusnoe.jpg'),
+  ('شاورما', 'https://quickygirlrecipes.com/wp-content/uploads/2025/12/Homemade-Chicken-Shawarma-Sandwich-Recipe-Quick-Juicy-Easy-to-Make.png'),
+];
+
+// مفتوح الآن؟ من نص أوقات الدوام مثل ١٠ صباحاً - ١٢ منتصف الليل
+bool isOpenNow(Restaurant r) {
+  final h = r.hours;
+  if (h.contains('٢٤') || h.contains('24')) return true;
+  final now = DateTime.now().hour;
+  // تقدير بسيط: أغلب المطاعم 10 صباحاً إلى 12 ليلاً
+  return now >= 10 || now < 1;
+}
+
 // موقع المستخدم الحالي (بإذنه) حتى نرتب الأقرب إليه
 double? userLat;
 double? userLng;
@@ -415,17 +444,22 @@ class _HomeShellState extends State<HomeShell> {
     final pages = [
       HomePage(
         onOpenRestaurants: () => setState(() => _tab = 1),
-        onOpenEvenings: () => setState(() => _tab = 2),
+        onOpenEvenings: () => setState(() => _tab = 3),
         favRestaurants: _favRestaurants,
         onToggleRestaurant: _toggleRestaurant,
       ),
-      RestaurantsPage(
+      DishesPage(
         favRestaurants: _favRestaurants,
         onToggleRestaurant: _toggleRestaurant,
       ),
+      const MapPage(),
       EveningsPage(
         favEvenings: _favEvenings,
         onToggleEvening: _toggleEvening,
+      ),
+      OffersPage(
+        favRestaurants: _favRestaurants,
+        onToggleRestaurant: _toggleRestaurant,
       ),
       FavoritesPage(
         favRestaurants: _favRestaurants,
@@ -444,16 +478,13 @@ class _HomeShellState extends State<HomeShell> {
         backgroundColor: kCard,
         indicatorColor: kLightGold,
         destinations: const [
-          NavigationDestination(
-              icon: Icon(Icons.home_outlined), label: 'الرئيسية'),
-          NavigationDestination(
-              icon: Icon(Icons.restaurant_outlined), label: 'وين ناكل'),
-          NavigationDestination(
-              icon: Icon(Icons.nightlife_outlined), label: 'الأمسيات'),
-          NavigationDestination(
-              icon: Icon(Icons.favorite_border), label: 'المفضلة'),
-          NavigationDestination(
-              icon: Icon(Icons.person_outline), label: 'حسابي'),
+          NavigationDestination(icon: Icon(Icons.explore_outlined), label: 'اكتشف'),
+          NavigationDestination(icon: Icon(Icons.restaurant_menu_outlined), label: 'الأكلات'),
+          NavigationDestination(icon: Icon(Icons.map_outlined), label: 'الخريطة'),
+          NavigationDestination(icon: Icon(Icons.nightlife_outlined), label: 'الأمسيات'),
+          NavigationDestination(icon: Icon(Icons.local_offer_outlined), label: 'العروض'),
+          NavigationDestination(icon: Icon(Icons.favorite_border), label: 'المفضلة'),
+          NavigationDestination(icon: Icon(Icons.person_outline), label: 'حسابي'),
         ],
       ),
     );
@@ -571,8 +602,20 @@ class HomePage extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        const Align(alignment: AlignmentDirectional.centerEnd, child: ThemeToggle()),
-        const SizedBox(height: 24),
+        Row(children: [
+          IconButton(
+            icon: Icon(Icons.notifications_outlined, color: kDarkGold),
+            tooltip: 'الإشعارات',
+            onPressed: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const NotificationsPage())),
+          ),
+          const Spacer(),
+          Text(DateTime.now().hour < 12 ? 'صباح الخير ☀️' : 'مساء الخير 🌙',
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const SizedBox(width: 8),
+          const ThemeToggle(),
+        ]),
+        const SizedBox(height: 16),
         Center(
           child: Text('وين نروح؟',
               style: TextStyle(
@@ -587,7 +630,7 @@ class HomePage extends StatelessWidget {
         const SizedBox(height: 20),
         TextField(
           decoration: InputDecoration(
-            hintText: 'ابحث عن مطعم أو أكلة أو منطقة…',
+            hintText: 'ابحث عن أكلة محددة… كباب، بيتزا، دولمة',
             prefixIcon: Icon(Icons.search, color: kDarkGold),
           ),
           onSubmitted: (_) => onOpenRestaurants(),
@@ -606,6 +649,38 @@ class HomePage extends StatelessWidget {
           icon: const Icon(Icons.my_location_outlined),
           label: const Text('حدد موقعي واعرض الأقرب إلي'),
           style: OutlinedButton.styleFrom(foregroundColor: kDarkGold, side: BorderSide(color: kGold)),
+        ),
+        const SizedBox(height: 24),
+        const Align(alignment: AlignmentDirectional.centerStart,
+            child: Text('شنو تشتهي الليلة؟',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold))),
+        const SizedBox(height: 12),
+        GridView.count(
+          crossAxisCount: 3,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 0.82,
+          children: [
+            for (final (name, image) in foodCategories)
+              InkWell(
+                onTap: onOpenRestaurants,
+                borderRadius: BorderRadius.circular(16),
+                child: Column(children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Image.network(image, width: double.infinity, fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(color: kLightGold,
+                              child: Icon(Icons.restaurant, color: kDarkGold))),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                ]),
+              ),
+          ],
         ),
         const SizedBox(height: 20),
         Row(
@@ -650,7 +725,7 @@ class HomePage extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 28),
-        const Text('مطاعم مقترحة',
+        const Text('مطاعم قريبة منك',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 4),
         Text('البيانات الحالية أمثلة للعرض فقط، وستُستبدل بمطاعم حقيقية.',
@@ -663,7 +738,7 @@ class HomePage extends StatelessWidget {
             onToggleFavorite: () => onToggleRestaurant(r.id),
           ),
         const SizedBox(height: 16),
-        const Text('أمسيات قريبة',
+        const Text('طلعة الليلة — أمسيات قريبة',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
         for (final e in demoEvenings.take(2))
@@ -979,6 +1054,11 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
           _InfoRow(Icons.family_restroom_outlined, 'عائلي',
               r.familyFriendly ? 'مناسب للعائلات' : 'قعدة هادئة'),
           _InfoRow(Icons.schedule_outlined, 'أوقات الدوام', r.hours),
+          _InfoRow(Icons.groups_outlined, 'مناسب للمجموعات', r.groupsFriendly ? 'نعم' : 'لا'),
+          _InfoRow(Icons.local_parking_outlined, 'مواقف سيارات', r.hasParking ? 'متوفرة' : 'غير متوفرة'),
+          _InfoRow(Icons.child_friendly_outlined, 'مناسب للأطفال', r.kidsFriendly ? 'نعم' : 'لا'),
+          _InfoRow(Icons.deck_outlined, 'جلسات خارجية', r.outdoorSeating ? 'حديقة / تراس' : 'داخلية'),
+          _InfoRow(Icons.event_seat_outlined, 'حجز طاولة', r.hasBooking ? 'متوفر' : 'غير متوفر'),
           _InfoRow(Icons.phone_outlined, 'التواصل', r.phone),
           const SizedBox(height: 20),
           const Text('قائمة الأكل',
@@ -1588,6 +1668,7 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
       _area = TextEditingController(), _desc = TextEditingController(),
       _hours = TextEditingController(), _phone = TextEditingController();
   bool _delivery = false, _family = false, _evenings = false;
+  bool _groups = false, _parking = false, _kids = false, _outdoor = false, _booking = false;
   String? _photoUrl;
   final _galleryLinks = TextEditingController();
   bool _uploading = false;
@@ -1642,6 +1723,16 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
           ),
           SwitchListTile(title: const Text('هل توجد أمسيات في المطعم؟'), value: _evenings,
               onChanged: (v) => setState(() => _evenings = v)),
+          SwitchListTile(title: const Text('مناسب للمجموعات'), value: _groups,
+              onChanged: (v) => setState(() => _groups = v)),
+          SwitchListTile(title: const Text('توفر مواقف سيارات'), value: _parking,
+              onChanged: (v) => setState(() => _parking = v)),
+          SwitchListTile(title: const Text('مناسب للأطفال'), value: _kids,
+              onChanged: (v) => setState(() => _kids = v)),
+          SwitchListTile(title: const Text('جلسات خارجية (حديقة / تراس)'), value: _outdoor,
+              onChanged: (v) => setState(() => _outdoor = v)),
+          SwitchListTile(title: const Text('حجز طاولة متوفر'), value: _booking,
+              onChanged: (v) => setState(() => _booking = v)),
           SwitchListTile(title: const Text('بيه توصيل'), value: _delivery,
               onChanged: (v) => setState(() => _delivery = v)),
           SwitchListTile(title: const Text('مناسب للعائلات'), value: _family,
@@ -1661,7 +1752,7 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
                   cuisine: _cuisine.text.trim().isEmpty ? 'مطعم' : _cuisine.text.trim(),
                   area: _area.text.trim(),
                   description: _desc.text.trim(),
-                  priceLevel: '—', hasDelivery: _delivery, familyFriendly: _family, hasEvenings: _evenings,
+                  priceLevel: '—', hasDelivery: _delivery, familyFriendly: _family, hasEvenings: _evenings, groupsFriendly: _groups, hasParking: _parking, kidsFriendly: _kids, outdoorSeating: _outdoor, hasBooking: _booking,
                   hours: _hours.text.trim().isEmpty ? '—' : _hours.text.trim(),
                   phone: _phone.text.trim(), menu: const [], tags: const [], lat: userLat, lng: userLng, photoUrl: _photoUrl, galleryUrls: _galleryLinks.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).take(10).toList(),
                 ),
@@ -1674,7 +1765,7 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
                 'description': _desc.text.trim(),
                 'hours': _hours.text.trim(),
                 'phone': _phone.text.trim(),
-                'hasDelivery': _delivery, 'hasEvenings': _evenings,
+                'hasDelivery': _delivery, 'hasEvenings': _evenings, 'groupsFriendly': _groups, 'hasParking': _parking, 'kidsFriendly': _kids, 'outdoorSeating': _outdoor, 'hasBooking': _booking,
                 'familyFriendly': _family,
                 'priceLevel': '—',
                 'menu': [],
@@ -2443,5 +2534,144 @@ class _PhotoCarouselState extends State<_PhotoCarousel> {
       Text('صورة ${_index + 1} من ${images.length} — اسحب لعرض باقي الصور',
           style: TextStyle(color: kMuted, fontSize: 13)),
     ]);
+  }
+}
+
+// ---------- الأكلات: بحث حسب الوجبة ----------
+class DishesPage extends StatefulWidget {
+  const DishesPage({super.key, required this.favRestaurants, required this.onToggleRestaurant});
+  final Set<String> favRestaurants;
+  final void Function(String id) onToggleRestaurant;
+  @override
+  State<DishesPage> createState() => _DishesPageState();
+}
+
+class _DishesPageState extends State<DishesPage> {
+  String _query = '';
+  double? _maxKm;
+  bool _openNow = false, _family = false, _groups = false;
+  bool _parking = false, _kids = false, _outdoor = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _query.trim();
+    var results = allRestaurants.where((r) => !r.isExpired).where((r) {
+      if (q.isNotEmpty &&
+          !r.name.contains(q) &&
+          !r.cuisine.contains(q) &&
+          !r.menu.any((m) => m.name.contains(q) || m.description.contains(q))) {
+        return false;
+      }
+      if (_maxKm != null && (distanceKm(r) == null || distanceKm(r)! > _maxKm!)) return false;
+      if (_openNow && !isOpenNow(r)) return false;
+      if (_family && !r.familyFriendly) return false;
+      if (_groups && !r.groupsFriendly) return false;
+      if (_parking && !r.hasParking) return false;
+      if (_kids && !r.kidsFriendly) return false;
+      if (_outdoor && !r.outdoorSeating) return false;
+      return true;
+    }).toList()
+      ..sort((a, b) {
+        final f = (b.featured ? 1 : 0).compareTo(a.featured ? 1 : 0);
+        if (f != 0) return f;
+        return (distanceKm(a) ?? 1e9).compareTo(distanceKm(b) ?? 1e9);
+      });
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const Text('الأكلات', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        Text('ابحث عن أكلة محددة، مثل كباب، وتظهر أقرب المطاعم التي تقدمها مرتبة حسب المسافة.',
+            style: TextStyle(color: kMuted, height: 1.5)),
+        const SizedBox(height: 14),
+        TextField(
+          decoration: InputDecoration(
+            hintText: 'شنو تشتهي؟ كباب، بيتزا، دولمة…',
+            prefixIcon: Icon(Icons.search, color: kDarkGold),
+            border: const OutlineInputBorder(),
+          ),
+          onChanged: (v) => setState(() => _query = v),
+        ),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final km in [1.0, 3.0, 5.0, 10.0])
+            ChoiceChip(
+              label: Text('أقل من ${km.toInt()} كم',
+                  style: TextStyle(color: _maxKm == km ? Colors.black : kInk)),
+              selected: _maxKm == km,
+              onSelected: (_) => setState(() => _maxKm = _maxKm == km ? null : km),
+            ),
+          FilterChip(label: const Text('مفتوح الآن'), selected: _openNow,
+              onSelected: (v) => setState(() => _openNow = v)),
+          FilterChip(label: const Text('مناسب للعوائل'), selected: _family,
+              onSelected: (v) => setState(() => _family = v)),
+          FilterChip(label: const Text('مناسب للمجموعات'), selected: _groups,
+              onSelected: (v) => setState(() => _groups = v)),
+          FilterChip(label: const Text('مواقف سيارات'), selected: _parking,
+              onSelected: (v) => setState(() => _parking = v)),
+          FilterChip(label: const Text('مناسب للأطفال'), selected: _kids,
+              onSelected: (v) => setState(() => _kids = v)),
+          FilterChip(label: const Text('جلسات خارجية'), selected: _outdoor,
+              onSelected: (v) => setState(() => _outdoor = v)),
+        ]),
+        const SizedBox(height: 16),
+        if (results.isEmpty)
+          const Padding(padding: EdgeInsets.all(24),
+              child: Center(child: Text('ما لقينا مطعم يطابق بحثك والفلاتر… جرّب توسع المسافة'))),
+        for (final r in results) ...[
+          RestaurantCard(
+            restaurant: r,
+            isFavorite: widget.favRestaurants.contains(r.id),
+            onToggleFavorite: () => widget.onToggleRestaurant(r.id),
+          ),
+          if (q.isNotEmpty)
+            for (final m in r.menu.where((m) => m.name.contains(q)))
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 16, bottom: 8),
+                child: Text('🍽 ${m.name} — ${m.price}',
+                    style: TextStyle(color: kDarkGold, fontWeight: FontWeight.w600)),
+              ),
+        ],
+      ],
+    );
+  }
+}
+
+// ---------- العروض ----------
+class OffersPage extends StatelessWidget {
+  const OffersPage({super.key, required this.favRestaurants, required this.onToggleRestaurant});
+  final Set<String> favRestaurants;
+  final void Function(String id) onToggleRestaurant;
+
+  @override
+  Widget build(BuildContext context) {
+    final featured = allRestaurants.where((r) => r.featured && !r.isExpired).toList();
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const Text('العروض', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        Text('خصومات وعروض المطاعم والإعلانات المميزة.',
+            style: TextStyle(color: kMuted)),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.push(context,
+              MaterialPageRoute(builder: (_) => const NotificationsPage())),
+          icon: const Icon(Icons.notifications_outlined),
+          label: const Text('إشعارات العروض القريبة منك'),
+          style: OutlinedButton.styleFrom(foregroundColor: kDarkGold, side: BorderSide(color: kGold)),
+        ),
+        const SizedBox(height: 16),
+        if (featured.isEmpty)
+          const Padding(padding: EdgeInsets.all(24),
+              child: Center(child: Text('بعد ماكو عروض مميزة منشورة. أول عرض راح يظهر هنا.'))),
+        for (final r in featured)
+          RestaurantCard(
+            restaurant: r,
+            isFavorite: favRestaurants.contains(r.id),
+            onToggleFavorite: () => onToggleRestaurant(r.id),
+          ),
+      ],
+    );
   }
 }
