@@ -1,13 +1,100 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wain_nrouh/main.dart';
 
 void main() {
-  testWidgets('shows the app title and main choices', (tester) async {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    appThemeMode.value = ThemeMode.dark;
+    dishQuery.value = '';
+  });
+
+  testWidgets(
+    'five navigation destinations preserve restaurants and evenings',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(500, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(const WainNrouhApp());
+      await tester.pumpAndSettle();
+      expect(find.text('وين نروح؟'), findsOneWidget);
+      expect(find.byType(NavigationDestination), findsNWidgets(5));
+      expect(find.text('وين ناكل؟'), findsOneWidget);
+      await tester.tap(find.text('وين ناكل؟'));
+      await tester.pumpAndSettle();
+      expect(find.text('الأكلات والمطاعم'), findsOneWidget);
+      expect(find.text('رجوع للاكتشاف'), findsOneWidget);
+      await tester.tap(find.text('رجوع للاكتشاف'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('أمسيات'));
+      await tester.pumpAndSettle();
+      expect(find.text('أمسيات وفعاليات'), findsOneWidget);
+    },
+  );
+
+  testWidgets('day theme has light background and readable navigation', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(500, 850));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const WainNrouhApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('صباحي'));
+    await tester.pumpAndSettle();
+    final navTheme = Theme.of(tester.element(find.byType(NavigationBar)))
+        .navigationBarTheme;
+    expect(
+      Theme.of(tester.element(find.text('وين نروح؟'))).brightness,
+      Brightness.light,
+    );
+    expect(navTheme.backgroundColor, Colors.white);
+    expect(
+      navTheme.labelTextStyle!
+          .resolve({WidgetState.selected})!
+          .color!
+          .computeLuminance(),
+      lessThan(0.25),
+    );
+  });
+
+  testWidgets('guest can see the main choices and account verification', (
+    tester,
+  ) async {
     await tester.pumpWidget(const WainNrouhApp());
     await tester.pumpAndSettle();
 
     expect(find.text('وين نروح؟'), findsWidgets);
-    expect(find.text('وين ناكل؟'), findsWidgets);
-    expect(find.text('اختار لي'), findsOneWidget);
+    expect(find.text('حسابي'), findsOneWidget);
+    expect(find.text('المفضلة'), findsOneWidget);
+    await tester.tap(find.text('حسابي'));
+    await tester.pumpAndSettle();
+    expect(find.text('أهلاً بيك كضيف'), findsOneWidget);
+    expect(find.text('إرسال رمز التحقق'), findsOneWidget);
+    expect(find.text('تسجيل بسيط'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('دخول الإدارة (الأدمن)'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('دخول الإدارة (الأدمن)'));
+    await tester.pumpAndSettle();
+    expect(find.text('دخول لوحة الأدمن'), findsOneWidget);
+    expect(find.text('رمز الأدمن'), findsNothing);
+    await tester.tap(find.text('دخول لوحة الأدمن'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('لا يمكن فتح لوحة الإدارة'), findsOneWidget);
   });
+
+  testWidgets('failed contact submission must not claim delivery', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: MessageAdminPage(from: 'زائر', phone: 'test'),
+    ));
+    await tester.enterText(find.byType(TextField), 'رسالة اختبار');
+    await tester.tap(find.text('إرسال'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('تعذر إرسال الرسالة'), findsOneWidget);
+    expect(find.text('وصلت رسالتج للإدارة'), findsNothing);
+  });
+
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'dart:typed_data';
@@ -36,60 +37,140 @@ class FirebaseService {
   static FirebaseFirestore get _db => FirebaseFirestore.instance;
   static User? get currentUser => ready ? FirebaseAuth.instance.currentUser : null;
 
-  /// إرسال رمز التحقق لرقم عراقي بصيغة +9647xxxxxxxx
-  static Future<void> sendOtp(
-    String phoneE164, {
-    required void Function(String verificationId) onCodeSent,
-    required void Function(String error) onError,
-    required void Function(UserCredential credential) onAutoVerified,
-  }) async {
-    if (!ready) {
-      onError('Firebase غير مهيأ بعد');
-      return;
-    }
-    await FirebaseAuth.instance.verifyPhoneNumber(
-      phoneNumber: phoneE164,
-      verificationCompleted: (credential) async {
-        final result = await FirebaseAuth.instance.signInWithCredential(credential);
-        onAutoVerified(result);
-      },
-      verificationFailed: (e) => onError(e.message ?? 'فشل إرسال الرمز'),
-      codeSent: (verificationId, _) => onCodeSent(verificationId),
-      codeAutoRetrievalTimeout: (_) {},
-    );
-  }
-
-  static Future<UserCredential> verifyOtp(String verificationId, String smsCode) {
-    final credential = PhoneAuthProvider.credential(
-      verificationId: verificationId,
-      smsCode: smsCode,
-    );
-    return FirebaseAuth.instance.signInWithCredential(credential);
-  }
-
-  /// إنشاء/قراءة ملف المستخدم مع نوع الحساب (visitor/owner)
-  static Future<String> ensureUserProfile(String phone, String accountType) async {
+  static User? get verifiedUser {
     final user = currentUser;
-    if (!ready || user == null) return accountType;
+    return user != null && !user.isAnonymous && (user.phoneNumber?.isNotEmpty ?? false)
+        ? user : null;
+  }
+
+  static Stream<User?> get authChanges => ready
+      ? FirebaseAuth.instance.authStateChanges()
+      : Stream<User?>.value(null);
+
+  // The profile can be created shortly after Firebase emits authStateChanges.
+  // Refresh listeners then (and never reuse a profile from another UID).
+  static final _profileRefresh = StreamController<void>.broadcast();
+  static Stream<void> get profileChanges => _profileRefresh.stream;
+
+  /// Use the platform-specific Firebase phone verification flow.
+  /// No account is considered verified until Firebase has authenticated it.
+  static Future<PhoneCodeSession> requestPhoneCode(String phoneE164) async {
+    if (!ready) throw StateError('Firebase unavailable');
+    final auth = FirebaseAuth.instance;
+    if (kIsWeb) {
+      final result = await auth.signInWithPhoneNumber(phoneE164);
+      return PhoneCodeSession((code) async { await result.confirm(code); });
+    }
+    final session = Completer<PhoneCodeSession>();
+    await auth.verifyPhoneNumber(
+      phoneNumber: phoneE164,
+      verificationCompleted: (credential) {
+        if (!session.isCompleted) {
+          session.complete(PhoneCodeSession(
+            (_) async { await auth.signInWithCredential(credential); },
+            requiresCode: false,
+          ));
+        }
+      },
+      verificationFailed: (error) {
+        if (!session.isCompleted) session.completeError(error);
+      },
+      codeSent: (verificationId, _) {
+        if (!session.isCompleted) {
+          session.complete(PhoneCodeSession((code) async {
+            await auth.signInWithCredential(PhoneAuthProvider.credential(
+              verificationId: verificationId, smsCode: code,
+            ));
+          }));
+        }
+      },
+      codeAutoRetrievalTimeout: (_) {
+        if (!session.isCompleted) session.completeError(TimeoutException('Phone verification'));
+      },
+    );
+    return session.future.timeout(const Duration(seconds: 90));
+  }
+
+  /// Read authorization only from a server-confirmed profile, not from local
+  /// selection state, a PIN, or an offline Firestore cache.
+  static Future<String?> readVerifiedRole() async {
+    final user = verifiedUser;
+    if (user == null) return null;
     try {
-      final ref = _db.collection('users').doc(user.uid);
-      final snap = await ref.get();
-      if (!snap.exists) {
-        await ref.set({
-          'phone': phone,
-          'accountType': accountType,
+      final snap = await _db.collection('users').doc(user.uid)
+          .get(const GetOptions(source: Source.server));
+      if (verifiedUser?.uid != user.uid) return null;
+      final role = snap.data()?['accountType'];
+      return role == 'visitor' || role == 'owner' || role == 'admin'
+          ? role as String : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<bool> isVerifiedAdmin() async =>
+      await readVerifiedRole() == 'admin';
+
+  /// Create a normal account only; preserve existing server-managed roles.
+  /// The phone is derived from the verified Firebase identity, not user input.
+  static Future<String?> ensureVerifiedUserProfile(String displayName, String requestedRole) async {
+    final user = verifiedUser;
+    if (user == null || !['owner', 'visitor'].contains(requestedRole)) return null;
+    try {
+      final role = await _db.runTransaction<String>((transaction) async {
+        final ref = _db.collection('users').doc(user.uid);
+        final snap = await transaction.get(ref);
+        if (verifiedUser?.uid != user.uid) throw StateError('Account changed');
+        if (snap.exists) {
+          final role = snap.data()?['accountType'];
+          if (role != 'visitor' && role != 'owner' && role != 'admin') {
+            throw StateError('Unknown account role');
+          }
+          transaction.update(ref, {'phone': user.phoneNumber!});
+          return role as String;
+        }
+        transaction.set(ref, {
+          'phone': user.phoneNumber!,
+          'displayName': displayName,
+          'accountType': requestedRole,
           'createdAt': FieldValue.serverTimestamp(),
         });
-        return accountType;
-      }
-      return (snap.data()?['accountType'] as String?) ?? accountType;
+        return requestedRole;
+      });
+      if (verifiedUser?.uid != user.uid) return null;
+      _profileRefresh.add(null);
+      return role;
     } catch (_) {
-      return accountType;
+      return null;
     }
+  }
+
+  static Future<Map<String, Set<String>>?> loadFavorites(String uid) async {
+    if (verifiedUser?.uid != uid) return null;
+    try {
+      final snap = await _db.collection('users').doc(uid).get();
+      if (verifiedUser?.uid != uid || !snap.exists) return null;
+      Set<String> read(String field) {
+        final value = snap.data()?[field];
+        return value is List ? value.whereType<String>().toSet() : <String>{};
+      }
+      return {'restaurants': read('favoriteRestaurants'), 'evenings': read('favoriteEvenings')};
+    } catch (_) { return null; }
+  }
+
+  static Future<bool> updateFavorite(String uid, String id, {required bool evening, required bool add}) async {
+    if (verifiedUser?.uid != uid || id.isEmpty) return false;
+    try {
+      await _db.collection('users').doc(uid).update({
+        (evening ? 'favoriteEvenings' : 'favoriteRestaurants'):
+            add ? FieldValue.arrayUnion([id]) : FieldValue.arrayRemove([id]),
+      });
+      return verifiedUser?.uid == uid;
+    } catch (_) { return false; }
   }
 
   static Future<bool> sendAdminMessage(String fromType, String phone, String text) async {
-    if (!ready || currentUser == null) return false;
+    if (!ready || verifiedUser == null) return false;
     try {
       await _db.collection('adminMessages').add({
         'fromUid': currentUser!.uid,
@@ -106,7 +187,7 @@ class FirebaseService {
   }
 
   static Future<bool> submitRestaurant(Map<String, dynamic> data) async {
-    if (!ready || currentUser == null) return false;
+    if (!ready || verifiedUser == null) return false;
     try {
       await _db.collection('restaurants').add({
         ...data,
@@ -122,7 +203,7 @@ class FirebaseService {
   }
 
   static Future<bool> requestAd(String restaurantName, String phone, String details) async {
-    if (!ready || currentUser == null) return false;
+    if (!ready || verifiedUser == null) return false;
     try {
       await _db.collection('adRequests').add({
         'restaurantName': restaurantName,
@@ -165,7 +246,7 @@ class FirebaseService {
 // --- إضافات: تعليقات، إعجاب، صور، موقع ---
 extension FirebaseServiceExtras on FirebaseService {
   static Future<bool> addComment(String restaurantId, String text) async {
-    if (!FirebaseService.ready || FirebaseService.currentUser == null) return false;
+    if (!FirebaseService.ready || FirebaseService.verifiedUser == null) return false;
     try {
       await FirebaseFirestore.instance
           .collection('restaurants').doc(restaurantId)
@@ -190,7 +271,7 @@ extension FirebaseServiceExtras on FirebaseService {
   }
 
   static Future<bool> toggleLike(String restaurantId, bool like) async {
-    if (!FirebaseService.ready || FirebaseService.currentUser == null) return false;
+    if (!FirebaseService.ready || FirebaseService.verifiedUser == null) return false;
     try {
       final ref = FirebaseFirestore.instance
           .collection('restaurants').doc(restaurantId)
@@ -215,7 +296,7 @@ extension FirebaseServiceExtras on FirebaseService {
   }
 
   static Future<void> saveUserLocation(double lat, double lng) async {
-    if (!FirebaseService.ready || FirebaseService.currentUser == null) return;
+    if (!FirebaseService.ready || FirebaseService.verifiedUser == null) return;
     try {
       await FirebaseFirestore.instance
           .collection('users').doc(FirebaseService.currentUser!.uid)
@@ -225,7 +306,7 @@ extension FirebaseServiceExtras on FirebaseService {
   }
 
   static Future<String?> uploadRestaurantPhoto(Uint8List bytes, String fileName) async {
-    if (!FirebaseService.ready || FirebaseService.currentUser == null) return null;
+    if (!FirebaseService.ready || FirebaseService.verifiedUser == null) return null;
     try {
       final ref = FirebaseStorage.instance
           .ref('restaurants/${FirebaseService.currentUser!.uid}/$fileName');
@@ -234,16 +315,16 @@ extension FirebaseServiceExtras on FirebaseService {
     } catch (_) { return null; }
   }
 
-  static Future<void> signOut() async {
-    if (!FirebaseService.ready) return;
-    try { await FirebaseAuth.instance.signOut(); } catch (_) {}
+  static Future<bool> signOut() async {
+    if (!FirebaseService.ready) return false;
+    try { await FirebaseAuth.instance.signOut(); return true; } catch (_) { return false; }
   }
 }
 
 // --- تقييم، إشعارات، أماكن تاريخية ---
 extension FirebaseServiceMore on FirebaseService {
   static Future<bool> rateRestaurant(String restaurantId, int stars) async {
-    if (!FirebaseService.ready || FirebaseService.currentUser == null) return false;
+    if (!FirebaseService.ready || FirebaseService.verifiedUser == null) return false;
     try {
       await FirebaseFirestore.instance.collection('restaurants').doc(restaurantId)
           .collection('ratings').doc(FirebaseService.currentUser!.uid)
@@ -273,7 +354,7 @@ extension FirebaseServiceMore on FirebaseService {
   }
 
   static Future<bool> saveHistoricalPlace(Map<String, dynamic> data) async {
-    if (!FirebaseService.ready || FirebaseService.currentUser == null) return false;
+    if (!await FirebaseService.isVerifiedAdmin()) return false;
     try {
       await FirebaseFirestore.instance.collection('historicalPlaces').add({
         ...data,
@@ -296,7 +377,7 @@ extension FirebaseServiceMore on FirebaseService {
 // --- صلاحية المطعم (الأدمن) ---
 extension FirebaseServiceValidity on FirebaseService {
   static Future<bool> setRestaurantValidity(String restaurantId, DateTime validUntil) async {
-    if (!FirebaseService.ready || FirebaseService.currentUser == null) return false;
+    if (!await FirebaseService.isVerifiedAdmin()) return false;
     try {
       await FirebaseFirestore.instance.collection('restaurants').doc(restaurantId)
           .update({'validUntil': Timestamp.fromDate(validUntil)});
@@ -305,7 +386,7 @@ extension FirebaseServiceValidity on FirebaseService {
   }
 
   static Future<bool> deleteRestaurant(String restaurantId) async {
-    if (!FirebaseService.ready || FirebaseService.currentUser == null) return false;
+    if (!await FirebaseService.isVerifiedAdmin()) return false;
     try {
       await FirebaseFirestore.instance.collection('restaurants').doc(restaurantId).delete();
       return true;
@@ -313,22 +394,9 @@ extension FirebaseServiceValidity on FirebaseService {
   }
 }
 
-// --- تسجيل بسيط بدون SMS ---
-extension FirebaseServiceSimple on FirebaseService {
-  static Future<bool> simpleRegister(String name, String phone, String accountType) async {
-    if (!FirebaseService.ready) return false;
-    try {
-      if (FirebaseAuth.instance.currentUser == null) {
-        await FirebaseAuth.instance.signInAnonymously();
-      }
-      final uid = FirebaseAuth.instance.currentUser!.uid;
-      await FirebaseFirestore.instance.collection('users').doc(uid).set({
-        'displayName': name,
-        'phone': phone,
-        'accountType': accountType,
-        'createdAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-      return true;
-    } catch (_) { return false; }
-  }
+/// A Firebase-backed SMS confirmation, or an automatically verified native credential.
+class PhoneCodeSession {
+  PhoneCodeSession(this.confirm, {this.requiresCode = true});
+  final Future<void> Function(String) confirm;
+  final bool requiresCode;
 }
