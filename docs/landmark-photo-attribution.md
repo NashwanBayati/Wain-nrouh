@@ -1,0 +1,5 @@
+# Iraq historical landmarks: image provenance
+
+The curated catalog includes 57 sites and one authenticated Commons photograph for each. All images are bundled JPEGs, resized (maximum 900 pixels) for offline-compatible loading. The UI displays creator, license, source link and available photo date. The exact photo pages, license URLs, original metadata and bundled SHA-256 are in [landmark-photo-attribution.json](landmark-photo-attribution.json). Adapted photos retain the original stated licenses. Open Government Licence imagery includes Crown copyright credit. Archival photos are labeled where the site's appearance may have changed.
+
+The catalog is not a guarantee of public access, opening hours, route conditions or safety. Coordinates are approximate visitor/site markers; references include UNESCO, Iraqi tourism, antiquities authorities and regional tourism sources. Firebase-added places are not verified by this bundled catalog and retain their own images and explicit unavailable-image fallback. No production database changes are part of this release.
