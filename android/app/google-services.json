@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1054860147104",
+    "project_id": "wain-nrouh-24465",
+    "storage_bucket": "wain-nrouh-24465.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1054860147104:android:c99cc4216727d7e8378cc5",
+        "android_client_info": {
+          "package_name": "com.wainnrouh.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyADV_ZfX48OKcnsAQOccnUsLCwjOIz8qcE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

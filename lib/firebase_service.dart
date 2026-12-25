@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
@@ -14,14 +16,15 @@ class FirebaseService {
 
   static Future<void> init() async {
     try {
+      final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
       await Firebase.initializeApp(
-        options: const FirebaseOptions(
-          apiKey: AppFirebaseConfig.apiKey,
-          authDomain: AppFirebaseConfig.authDomain,
+        options: FirebaseOptions(
+          apiKey: isAndroid ? AppFirebaseConfig.androidApiKey : AppFirebaseConfig.apiKey,
+          authDomain: kIsWeb ? AppFirebaseConfig.authDomain : null,
           projectId: AppFirebaseConfig.projectId,
           storageBucket: AppFirebaseConfig.storageBucket,
           messagingSenderId: AppFirebaseConfig.messagingSenderId,
-          appId: AppFirebaseConfig.appId,
+          appId: isAndroid ? AppFirebaseConfig.androidAppId : AppFirebaseConfig.appId,
         ),
       );
       ready = true;
