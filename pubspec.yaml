@@ -1,7 +1,7 @@
 name: wain_nrouh
 description: "وين نروح — دليل مطاعم وأماكن وأمسيات (Flutter: ويب وAndroid وiOS)"
 publish_to: 'none'
-version: 0.1.0+1
+version: 1.0.0+1
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

@@ -1,0 +1,5 @@
+# انسخ إلى key.properties (لا يُرفع للمستودع) أو املأ من GitHub Secrets في CI
+storePassword=
+keyPassword=
+keyAlias=upload
+storeFile=../upload-keystore.p12
