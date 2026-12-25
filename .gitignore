@@ -17,3 +17,9 @@ ios/Pods/
 
 # OS files
 .DS_Store
+
+# Firebase emulators
+firebase-debug.log*
+firestore-debug.log*
+.firebase/
+.flutter-plugins-dependencies

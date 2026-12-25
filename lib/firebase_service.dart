@@ -91,31 +91,73 @@ class FirebaseService {
     return session.future.timeout(const Duration(seconds: 90));
   }
 
-  /// Read authorization only from a server-confirmed profile, not from local
-  /// selection state, a PIN, or an offline Firestore cache.
+  static Future<bool> _isPhoneSession(User user) async {
+    try {
+      final result = await user.getIdTokenResult();
+      return currentUser?.uid == user.uid && result.signInProvider == 'phone';
+    } catch (_) { return false; }
+  }
+
+  /// Read ordinary user roles only; no client user-profile field is ever
+  /// trusted as evidence of administrator privileges.
   static Future<String?> readVerifiedRole() async {
     final user = verifiedUser;
-    if (user == null) return null;
+    if (user == null || !await _isPhoneSession(user)) return null;
     try {
       final snap = await _db.collection('users').doc(user.uid)
           .get(const GetOptions(source: Source.server));
       if (verifiedUser?.uid != user.uid) return null;
       final role = snap.data()?['accountType'];
-      return role == 'visitor' || role == 'owner' || role == 'admin'
+      return role == 'visitor' || role == 'owner'
           ? role as String : null;
     } catch (_) {
       return null;
     }
   }
 
-  static Future<bool> isVerifiedAdmin() async =>
-      await readVerifiedRole() == 'admin';
+  /// Only a currently Google-authenticated, verified email and an active
+  /// server-controlled registry document can authorize administration.
+  static Future<bool> isVerifiedAdmin() async {
+    final user = currentUser;
+    final email = user?.email?.trim().toLowerCase();
+    if (user == null || user.isAnonymous || email == null || email.isEmpty || !user.emailVerified) {
+      return false;
+    }
+    try {
+      final token = await user.getIdTokenResult();
+      if (token.signInProvider != 'google.com' || currentUser?.uid != user.uid) return false;
+      final snap = await _db.collection('adminEmails').doc(email)
+          .get(const GetOptions(source: Source.server));
+      return currentUser?.uid == user.uid && snap.data()?['active'] == true;
+    } catch (_) { return false; }
+  }
+
+  static bool get googleAdminAvailableOnPlatform => kIsWeb;
+
+  /// Use the Firebase-supported web popup. Native OAuth requires separate
+  /// platform configuration; until configured, use the browser admin page.
+  /// Never link an old anonymous profile to the new Google identity.
+  static Future<bool> signInGoogleAdmin() async {
+    if (!ready || !googleAdminAvailableOnPlatform) return false;
+    final auth = FirebaseAuth.instance;
+    try {
+      final provider = GoogleAuthProvider();
+      provider.setCustomParameters({'prompt': 'select_account'});
+      final result = await auth.signInWithPopup(provider);
+      if (await isVerifiedAdmin()) return true;
+      // Do not keep a Google account that is not authorized by the registry.
+      if (result.user?.uid != null && auth.currentUser?.uid == result.user!.uid) {
+        await auth.signOut();
+      }
+      return false;
+    } catch (_) { return false; }
+  }
 
   /// Create a normal account only; preserve existing server-managed roles.
   /// The phone is derived from the verified Firebase identity, not user input.
   static Future<String?> ensureVerifiedUserProfile(String displayName, String requestedRole) async {
     final user = verifiedUser;
-    if (user == null || !['owner', 'visitor'].contains(requestedRole)) return null;
+    if (user == null || !['owner', 'visitor'].contains(requestedRole) || !await _isPhoneSession(user)) return null;
     try {
       final role = await _db.runTransaction<String>((transaction) async {
         final ref = _db.collection('users').doc(user.uid);
@@ -123,7 +165,7 @@ class FirebaseService {
         if (verifiedUser?.uid != user.uid) throw StateError('Account changed');
         if (snap.exists) {
           final role = snap.data()?['accountType'];
-          if (role != 'visitor' && role != 'owner' && role != 'admin') {
+          if (role != 'visitor' && role != 'owner') {
             throw StateError('Unknown account role');
           }
           transaction.update(ref, {'phone': user.phoneNumber!});
@@ -146,7 +188,8 @@ class FirebaseService {
   }
 
   static Future<Map<String, Set<String>>?> loadFavorites(String uid) async {
-    if (verifiedUser?.uid != uid) return null;
+    final user = verifiedUser;
+    if (user == null || user.uid != uid || !await _isPhoneSession(user)) return null;
     try {
       final snap = await _db.collection('users').doc(uid).get();
       if (verifiedUser?.uid != uid || !snap.exists) return null;
@@ -159,7 +202,8 @@ class FirebaseService {
   }
 
   static Future<bool> updateFavorite(String uid, String id, {required bool evening, required bool add}) async {
-    if (verifiedUser?.uid != uid || id.isEmpty) return false;
+    final user = verifiedUser;
+    if (user == null || user.uid != uid || id.isEmpty || !await _isPhoneSession(user)) return false;
     try {
       await _db.collection('users').doc(uid).update({
         (evening ? 'favoriteEvenings' : 'favoriteRestaurants'):
@@ -236,7 +280,7 @@ class FirebaseService {
           .collection('restaurants')
           .where('status', isEqualTo: 'published')
           .get();
-      return snap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
+      return snap.docs.map((d) => {...d.data(), 'id': d.id}).toList();
     } catch (_) {
       return [];
     }
@@ -306,10 +350,12 @@ extension FirebaseServiceExtras on FirebaseService {
   }
 
   static Future<String?> uploadRestaurantPhoto(Uint8List bytes, String fileName) async {
-    if (!FirebaseService.ready || FirebaseService.verifiedUser == null) return null;
+    final user = FirebaseService.currentUser;
+    if (user == null || !(await FirebaseService._isPhoneSession(user) || await FirebaseService.isVerifiedAdmin())) return null;
+    if (FirebaseService.currentUser?.uid != user.uid) return null;
     try {
       final ref = FirebaseStorage.instance
-          .ref('restaurants/${FirebaseService.currentUser!.uid}/$fileName');
+          .ref('restaurants/${user.uid}/$fileName');
       await ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
       return await ref.getDownloadURL();
     } catch (_) { return null; }
@@ -369,7 +415,7 @@ extension FirebaseServiceMore on FirebaseService {
     if (!FirebaseService.ready) return [];
     try {
       final snap = await FirebaseFirestore.instance.collection('historicalPlaces').get();
-      return snap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
+      return snap.docs.map((d) => {...d.data(), 'id': d.id}).toList();
     } catch (_) { return []; }
   }
 }

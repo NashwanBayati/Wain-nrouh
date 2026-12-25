@@ -17,3 +17,16 @@ jobs:
       - run: flutter analyze --no-fatal-warnings --no-fatal-infos
       - run: flutter test
       - run: flutter build web --release --base-href /Wain-nrouh/
+  firebase-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --prefix firebase/tests --ignore-scripts --no-audit --no-fund
+      - run: npx --yes firebase-tools@14.19.1 emulators:exec --project demo-wain-admin-registry --config firebase/emulator.json --only firestore,storage "npm --prefix firebase/tests test"

@@ -1589,15 +1589,20 @@ class _AccountPageState extends State<AccountPage> {
   bool _busy = false;
   PhoneCodeSession? _phoneSession;
   String? _pendingPhone;
+  StreamSubscription<User?>? _accountAuth;
 
   @override
   void initState() {
     super.initState();
+    _accountAuth = FirebaseService.authChanges.listen((_) {
+      if (!_busy && _phoneSession == null) _restoreAccount();
+    });
     _restoreAccount();
   }
 
   @override
   void dispose() {
+    _accountAuth?.cancel();
     _phoneController.dispose();
     _nameController.dispose();
     _codeController.dispose();
@@ -1632,15 +1637,43 @@ class _AccountPageState extends State<AccountPage> {
   }
 
   Future<void> _restoreAccount() async {
-    final user = FirebaseService.verifiedUser;
-    if (user == null) return;
+    if (!mounted) return;
+    final user = FirebaseService.currentUser;
+    if (user == null || user.isAnonymous) {
+      setState(() {
+        _signedInPhone = null;
+        _accountType = 'زائر';
+        _busy = false;
+        _error = null;
+      });
+      return;
+    }
     setState(() => _busy = true);
+    // Google administrators may have no phone or user profile.
+    if (await FirebaseService.isVerifiedAdmin()) {
+      if (!mounted) return;
+      if (FirebaseService.currentUser?.uid != user.uid) {
+        await _restoreAccount();
+        return;
+      }
+      _applyRole('admin', user.email ?? '');
+      return;
+    }
+    final phoneUser = FirebaseService.verifiedUser;
     final role = await FirebaseService.readVerifiedRole();
     if (!mounted) return;
-    if (role != null && FirebaseService.verifiedUser?.uid == user.uid) {
-      _applyRole(role, user.phoneNumber!);
+    if (FirebaseService.currentUser?.uid != user.uid) {
+      await _restoreAccount();
+      return;
+    }
+    if (role != null && phoneUser?.uid == user.uid) {
+      _applyRole(role, phoneUser!.phoneNumber!);
     } else {
-      _phoneController.text = user.phoneNumber ?? '';
+      setState(() {
+        _signedInPhone = null;
+        _accountType = 'زائر';
+        _phoneController.text = user.phoneNumber ?? '';
+      });
       _finishError('تعذر استعادة ملف الحساب. أعد المحاولة عند توفر الاتصال.');
     }
   }
@@ -1748,7 +1781,7 @@ class _AccountPageState extends State<AccountPage> {
         Text(
           _signedInPhone == null
               ? 'تكدر تتصفح المطاعم والأمسيات بدون حساب. التسجيل بسيط واختياري حتى تحفظ مفضلتك وتوصلك العروض.'
-              : 'مسجل دخول برقم $_signedInPhone',
+              : _accountType == 'الإدارة' ? 'مسجل دخول بحساب Google الموثّق' : 'مسجل دخول برقم $_signedInPhone',
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 16, height: 1.5),
         ),
@@ -1758,7 +1791,7 @@ class _AccountPageState extends State<AccountPage> {
             child: ListTile(
               leading: Icon(Icons.verified_outlined, color: kDarkGold),
               title: const Text('حسابك مفعّل'),
-              subtitle: const Text('المفضلة والعروض مرتبطة بحسابك.'),
+              subtitle: Text(_accountType == 'الإدارة' ? 'صلاحية إدارة مؤكدة من الخادم.' : 'المفضلة والعروض مرتبطة بحسابك.'),
             ),
           ),
           const SizedBox(height: 16),
@@ -1790,7 +1823,7 @@ class _AccountPageState extends State<AccountPage> {
             ),
             const SizedBox(height: 10),
           ],
-          OutlinedButton.icon(
+          if (_accountType != 'الإدارة') OutlinedButton.icon(
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MessageAdminPage(from: _accountType, phone: _signedInPhone!))),
             icon: const Icon(Icons.mail_outline),
             label: const Text('مراسلة الإدارة / الدفع'),
@@ -1871,6 +1904,8 @@ class _AccountPageState extends State<AccountPage> {
             textAlign: TextAlign.center,
           ),
         ],
+        if (_signedInPhone == null && FirebaseService.currentUser?.isAnonymous == false)
+          TextButton(onPressed: _busy ? null : _signOut, child: const Text('تسجيل الخروج من الحساب الحالي')),
         if (_error != null) Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
@@ -1883,7 +1918,10 @@ class _AccountPageState extends State<AccountPage> {
           label: const Text('الإشعارات والعروض القريبة'),
         ),
         TextButton.icon(
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminLoginPage())),
+          onPressed: _busy ? null : () async {
+            await Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminLoginPage()));
+            if (mounted) await _restoreAccount();
+          },
           icon: const Icon(Icons.admin_panel_settings_outlined),
           label: const Text('دخول الإدارة (الأدمن)'),
         ),
@@ -2159,15 +2197,30 @@ class AdminLoginPage extends StatefulWidget {
 class _AdminLoginPageState extends State<AdminLoginPage> {
   String? _error;
   bool _busy = false;
+  bool _existingAdmin = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreAdmin();
+  }
+
+  Future<void> _restoreAdmin() async {
+    final ok = await FirebaseService.isVerifiedAdmin();
+    if (mounted) setState(() => _existingAdmin = ok);
+  }
 
   Future<void> _openAdmin() async {
     setState(() { _busy = true; _error = null; });
-    final ok = await FirebaseService.isVerifiedAdmin();
+    final ok = _existingAdmin
+        ? await FirebaseService.isVerifiedAdmin()
+        : await FirebaseService.signInGoogleAdmin();
     if (!mounted) return;
     if (!ok) {
       setState(() {
         _busy = false;
-        _error = 'سجّل دخولك برقم هاتف الإدارة الموثّق من صفحة حسابي. لا يمكن فتح لوحة الإدارة دون صلاحية مؤكدة من الخادم.';
+        _existingAdmin = false;
+        _error = 'لم يتم تأكيد صلاحية الإدارة. تأكد من تسجيل الدخول بحساب Google المصرح به والاتصال بالخادم.';
       });
       return;
     }
@@ -2177,15 +2230,20 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
   @override Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('دخول الإدارة')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
-          const Text('لوحة الإدارة متاحة فقط للحسابات الموثّقة التي منحها مسؤول المشروع صلاحية الإدارة في Firebase.',
+          const Text('دخول الإدارة منفصل عن حساب الزائر وصاحب المطعم. استخدم حساب Google المصرح به من مسؤول المشروع.',
               style: TextStyle(height: 1.6)),
+          if (!FirebaseService.googleAdminAvailableOnPlatform && !_existingAdmin)
+            const Padding(
+              padding: EdgeInsets.only(top: 16),
+              child: Text('تسجيل Google للإدارة متاح الآن في نسخة الويب فقط. افتح الموقع بالمتصفح.'),
+            ),
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 10),
               child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: _busy ? null : _openAdmin,
+            onPressed: _busy || (!FirebaseService.googleAdminAvailableOnPlatform && !_existingAdmin) ? null : _openAdmin,
             icon: const Icon(Icons.admin_panel_settings_outlined),
-            label: Text(_busy ? 'جاري التحقق…' : 'دخول لوحة الأدمن'),
+            label: Text(_busy ? 'جاري التحقق…' : _existingAdmin ? 'فتح لوحة الإدارة' : 'دخول الإدارة باستخدام Google'),
             style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 14)),
           ),
         ]),
@@ -2212,7 +2270,7 @@ class _AdminPageState extends State<AdminPage> {
       );
 
   late final Future<bool> _authorization = FirebaseService.isVerifiedAdmin();
-  final String? _authorizedUid = FirebaseService.verifiedUser?.uid;
+  final String? _authorizedUid = FirebaseService.currentUser?.uid;
   late final Stream<User?> _adminAuthChanges = FirebaseService.authChanges;
   
   @override
@@ -2237,7 +2295,7 @@ class _AdminPageState extends State<AdminPage> {
                 return const Scaffold(body: Center(child: CircularProgressIndicator()));
               }
               if (authorization.data != true || auth.data?.uid != _authorizedUid ||
-                  _authorizedUid == null || FirebaseService.verifiedUser?.uid != _authorizedUid) {
+                  _authorizedUid == null || FirebaseService.currentUser?.uid != _authorizedUid) {
                 return Scaffold(
                   appBar: AppBar(title: const Text('لوحة الأدمن')),
                   body: const Center(child: Padding(
@@ -2252,10 +2310,22 @@ class _AdminPageState extends State<AdminPage> {
         },
       );
 
+  Future<void> _signOutAdmin() async {
+    final ok = await FirebaseServiceExtras.signOut();
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pop(context);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تسجيل الخروج.')));
+    }
+  }
+
   Widget _buildAuthorized(BuildContext context) {
     final unread = adminMessages.where((m) => !m.read).length;
     return Scaffold(
-      appBar: AppBar(title: const Text('لوحة الأدمن')),
+      appBar: AppBar(title: const Text('لوحة الأدمن'), actions: [
+        IconButton(onPressed: _signOutAdmin, icon: const Icon(Icons.logout), tooltip: 'تسجيل الخروج'),
+      ]),
       body: ListView(padding: const EdgeInsets.all(20), children: [
         Wrap(spacing: 10, runSpacing: 10, children: [
           Chip(label: Text('رسائل جديدة: $unread')),

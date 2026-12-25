@@ -79,11 +79,20 @@ void main() {
     );
     await tester.tap(find.text('دخول الإدارة (الأدمن)'));
     await tester.pumpAndSettle();
-    expect(find.text('دخول لوحة الأدمن'), findsOneWidget);
+    expect(find.text('دخول الإدارة باستخدام Google'), findsOneWidget);
     expect(find.text('رمز الأدمن'), findsNothing);
-    await tester.tap(find.text('دخول لوحة الأدمن'));
+    // Flutter's native test runner cannot perform OAuth. The application
+    // must clearly direct native users to the configured web flow.
+    expect(find.textContaining('نسخة الويب فقط'), findsOneWidget);
+    final loginButton = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'دخول الإدارة باستخدام Google'));
+    expect(loginButton.onPressed, isNull);
+  });
+
+  testWidgets('direct admin route fails closed without verified registry role', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: AdminPage()));
     await tester.pumpAndSettle();
-    expect(find.textContaining('لا يمكن فتح لوحة الإدارة'), findsOneWidget);
+    expect(find.textContaining('صلاحية الإدارة غير مؤكدة'), findsOneWidget);
+    expect(find.textContaining('رسائل جديدة:'), findsNothing);
   });
 
   testWidgets('failed contact submission must not claim delivery', (tester) async {

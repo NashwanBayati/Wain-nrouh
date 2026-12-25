@@ -3,11 +3,27 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function verifiedPhone() {
-      return signedIn() && request.auth.token.phone_number is string;
+      return signedIn() && request.auth.token.phone_number is string &&
+        request.auth.token.firebase.sign_in_provider == 'phone';
     }
+    function verifiedGoogle() {
+      return signedIn() && request.auth.token.email is string &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function adminEmail() {
+      return request.auth.token.email.lower();
+    }
+    // Never trust the legacy, client-writable accountType field as admin proof.
+    // Only a trusted console/Admin SDK can create an active registry entry.
     function isAdmin() {
-      return verifiedPhone() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountType == 'admin';
+      return verifiedGoogle() &&
+        exists(/databases/$(database)/documents/adminEmails/$(adminEmail())) &&
+        get(/databases/$(database)/documents/adminEmails/$(adminEmail())).data.active == true;
+    }
+    match /adminEmails/{email} {
+      allow get: if verifiedGoogle() && adminEmail() == email;
+      allow list, create, update, delete: if false;
     }
     function isOwner() {
       return verifiedPhone() &&
@@ -20,12 +36,13 @@ service cloud.firestore {
         && request.resource.data.accountType in ['visitor', 'owner'];
       allow update: if isAdmin() || (verifiedPhone() && request.auth.uid == uid
         && request.resource.data.accountType == resource.data.accountType
+        && resource.data.accountType in ['visitor', 'owner']
         && (request.resource.data.phone == resource.data.phone ||
             request.resource.data.phone == request.auth.token.phone_number));
     }
     match /restaurants/{id} {
       allow read: if resource.data.status == 'published' || isAdmin()
-        || (signedIn() && resource.data.ownerUid == request.auth.uid);
+        || (verifiedPhone() && resource.data.ownerUid == request.auth.uid);
       allow create: if isOwner() && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.status == 'pending' && request.resource.data.featured == false;
       allow update, delete: if isAdmin();
@@ -68,11 +85,11 @@ service cloud.firestore {
     match /adRequests/{id} {
       allow create: if isOwner() && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.status == 'pending';
-      allow read: if isAdmin() || (signedIn() && resource.data.ownerUid == request.auth.uid);
+      allow read: if isAdmin() || (verifiedPhone() && resource.data.ownerUid == request.auth.uid);
       allow update, delete: if isAdmin();
     }
     match /subscriptions/{id} {
-      allow read: if isAdmin() || (signedIn() && resource.data.ownerUid == request.auth.uid);
+      allow read: if isAdmin() || (verifiedPhone() && resource.data.ownerUid == request.auth.uid);
       allow write: if isAdmin();
     }
     match /settings/{id} {
