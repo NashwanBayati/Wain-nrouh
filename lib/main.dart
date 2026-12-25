@@ -223,11 +223,19 @@ const List<Restaurant> demoRestaurants = [
     hours: 'يوميًا 11:00 – 23:00',
     phone: '0000 0000000',
     menu: [
-      MenuItem('مشويات مشكلة (مثال)', '—'),
-      MenuItem('دولمة (مثال)', '—'),
-      MenuItem('تشريب لحم (مثال)', '—'),
+      MenuItem('مشويات مشكلة (مثال)', '—', photoUrl: 'https://kababerbil.ae/assets/Gemini_Generated_Image_7e60rl7e60rl7e60.png'),
+      MenuItem('دولمة (مثال)', '—', photoUrl: 'https://www.therecipepassport.com/assets/recipes/iraqi-dolma.webp'),
+      MenuItem('تشريب لحم (مثال)', '—', photoUrl: 'https://i.pinimg.com/originals/a4/04/4a/a4044ac76a047a35fa6346e322990bde.jpg'),
     ],
     tags: ['عراقي', 'عائلي', 'توصيل'], lat: 33.3152, lng: 44.3661,
+    photoUrl: 'https://fnb.com-photos.com/25306/al-tanoor-iraqi-restaurant-AF1QipMXFUUSRcZg1URLoL0l4KXfKmiBNwuLwHHKdyKT.jpg',
+    galleryUrls: [
+      'https://fnb.com-photos.com/25306/al-tanoor-iraqi-restaurant-AF1QipMXFUUSRcZg1URLoL0l4KXfKmiBNwuLwHHKdyKT.jpg',
+      'https://kababerbil.ae/assets/Gemini_Generated_Image_7e60rl7e60rl7e60.png',
+      'https://www.therecipepassport.com/assets/recipes/iraqi-dolma.webp',
+      'https://i.pinimg.com/originals/a4/04/4a/a4044ac76a047a35fa6346e322990bde.jpg',
+      'https://rs-menus-api.roocdn.com/images/7a126a47-6945-4600-ab74-332fe0b32929/image.jpeg?width=1200&height=630&fit=crop',
+    ],
   ),
   Restaurant(
     id: 'r2',
@@ -241,11 +249,19 @@ const List<Restaurant> demoRestaurants = [
     hours: 'يوميًا 12:00 – 22:00',
     phone: '0000 0000000',
     menu: [
-      MenuItem('مقبلات مشكلة (مثال)', '—'),
-      MenuItem('كباب حلبي (مثال)', '—'),
-      MenuItem('كنافة (مثال)', '—'),
+      MenuItem('مقبلات مشكلة (مثال)', '—', photoUrl: 'https://imgrosetta.yemek.com/file/307706/307706-1280xauto.jpg'),
+      MenuItem('كباب حلبي (مثال)', '—', photoUrl: 'https://www.sajway.com/blog/wp-content/uploads/2022/04/Best-Grill-restaurant-in-Abu-Dhabi.jpeg'),
+      MenuItem('كنافة (مثال)', '—', photoUrl: 'https://www.mashed.com/img/gallery/the-98-most-unhealthy-foods-in-the-world/baklava-1645477921.sm.webp'),
     ],
     tags: ['شرقي', 'عائلي'], lat: 33.3250, lng: 44.3800,
+    photoUrl: 'https://service.campaigndelivery.cn/template/images/2026-03-26/4fd3f5fed2d59efc8c49d0bb97b85ad9/17983174035f870fdde58cc8644fb718.jpg',
+    galleryUrls: [
+      'https://service.campaigndelivery.cn/template/images/2026-03-26/4fd3f5fed2d59efc8c49d0bb97b85ad9/17983174035f870fdde58cc8644fb718.jpg',
+      'https://www.meatrecipescorner.com/wp-content/uploads/2026/12/chicken-shawarma-serving.webp',
+      'https://imgrosetta.yemek.com/file/307706/307706-1280xauto.jpg',
+      'https://www.sajway.com/blog/wp-content/uploads/2022/04/Best-Grill-restaurant-in-Abu-Dhabi.jpeg',
+      'https://www.mashed.com/img/gallery/the-98-most-unhealthy-foods-in-the-world/baklava-1645477921.sm.webp',
+    ],
   ),
   Restaurant(
     id: 'r3',
@@ -259,10 +275,18 @@ const List<Restaurant> demoRestaurants = [
     hours: 'يوميًا 08:00 – 22:00',
     phone: '0000 0000000',
     menu: [
-      MenuItem('قهوة عربية (مثال)', '—'),
-      MenuItem('كيك اليوم (مثال)', '—'),
+      MenuItem('قهوة عربية (مثال)', '—', photoUrl: 'https://clearviewinteriors.ae/wp-content/uploads/2022/09/latte-coffee-cup-min-scaled.jpg'),
+      MenuItem('كيك اليوم (مثال)', '—', photoUrl: 'https://cafe-image.com/wp-content/uploads/2026/01/588f5dc5c85286438783f2302a488dbe-2-1024x683.jpg'),
     ],
     tags: ['كافيه', 'توصيل', 'هادئ'], lat: 33.3050, lng: 44.3500,
+    photoUrl: 'https://design-milk.com/images/2025/08/Adean-Studios-Cafe-Goldie-West-Hollywood-01.jpg',
+    galleryUrls: [
+      'https://design-milk.com/images/2025/08/Adean-Studios-Cafe-Goldie-West-Hollywood-01.jpg',
+      'https://clearviewinteriors.ae/wp-content/uploads/2022/09/latte-coffee-cup-min-scaled.jpg',
+      'https://cafe-image.com/wp-content/uploads/2026/01/588f5dc5c85286438783f2302a488dbe-2-1024x683.jpg',
+      'https://hiramatsurestaurant.jp/michelangelo/assets/img/common/imgShopInfo.jpg',
+      'https://www.tabeeb.ae/storage/posts/arabic-coffee-health-antioxidants-in-the-gahwa-culture-featured-iyoubyjo.jpg',
+    ],
   ),
   Restaurant(
     id: 'r4',
@@ -276,11 +300,19 @@ const List<Restaurant> demoRestaurants = [
     hours: 'يوميًا 10:00 – 22:00',
     phone: '0000 0000000',
     menu: [
-      MenuItem('برغر (مثال)', '—'),
-      MenuItem('باستا (مثال)', '—'),
-      MenuItem('وجبة أطفال (مثال)', '—'),
+      MenuItem('برغر (مثال)', '—', photoUrl: 'https://assets.itraveljerusalem.com/wp-content/uploads/2018/01/rst-burgers-bar-rova-7.jpg'),
+      MenuItem('باستا (مثال)', '—', photoUrl: 'https://cookcraftandcreate.com/wp-content/smush-webp/2025/06/homemade-pasta-night-683x1024.jpg.webp'),
+      MenuItem('وجبة أطفال (مثال)', '—', photoUrl: 'https://cdn.shopify.com/s/files/1/0705/3885/4643/files/Family_Pizza_Night.jpg?v=1772164310'),
     ],
     tags: ['عائلي', 'توصيل'], lat: 33.3400, lng: 44.4000,
+    photoUrl: 'https://lesregimes.fr/wp-content/uploads/2026/11/salle-de-restaurant-familial-eclairee-en-debut-de-soiree-1-scaled.webp',
+    galleryUrls: [
+      'https://lesregimes.fr/wp-content/uploads/2026/11/salle-de-restaurant-familial-eclairee-en-debut-de-soiree-1-scaled.webp',
+      'https://cdn.shopify.com/s/files/1/0705/3885/4643/files/Family_Pizza_Night.jpg?v=1772164310',
+      'https://assets.itraveljerusalem.com/wp-content/uploads/2018/01/rst-burgers-bar-rova-7.jpg',
+      'https://cookcraftandcreate.com/wp-content/smush-webp/2025/06/homemade-pasta-night-683x1024.jpg.webp',
+      'https://img.magnific.com/fotos-premium/vista-lado-ensalada-deliciosa-que-encuentra-mesa-cafeteria_926199-2710870.jpg',
+    ],
   ),
 ];
 
@@ -293,6 +325,13 @@ const List<Evening> demoEvenings = [
     timeLabel: '19:00 – 22:00',
     type: 'موسيقى وعشاء',
     description: 'مثال: أمسية عود مع عشاء شرقي. الحجز بالتواصل مع المكان.',
+    galleryUrls: [
+      'https://cdn.grandranker.com/articles/where-to-find-live-music-in-aberdeen-content-2-1786592807.jpg',
+      'https://9cnews.com/wp-content/uploads/2026/02/GM_Ramadan-2025-8.jpg',
+      'https://cdn.grandranker.com/articles/how-often-do-bistros-host-music-a-practical-guide-content-1-1786541775.jpg',
+      'https://mds-assets.marriott.com/cdn-cgi/image/f=auto/cms-platform-for-marriott/cunjw-events-calendar/candle-glow-dinner.png',
+      'https://the-gardens.websitetl.workers.dev/images/home-hero.webp',
+    ],
   ),
   Evening(
     id: 'e2',
@@ -302,6 +341,13 @@ const List<Evening> demoEvenings = [
     timeLabel: '17:00 – 20:00',
     type: 'كافيه',
     description: 'مثال: تذوّق حلويات جديدة مع قهوة عربية.',
+    galleryUrls: [
+      'https://www.foodtodayeg.com/Content/Upload/large/220228141216347639737.jpg',
+      'https://ur2h9smi.turpal.com/media/62Rzfo4g8buKV3Aiouef5P920dE2MhWoDW63ddeP.webp',
+      'https://cdn.wallpapersafari.com/50/42/lYhKiy.jpg',
+      'https://pbcdn1.podbean.com/imglogo/image-logo/12278397/photo-1586015944811-393c1e7440f6.jpg',
+      'https://getryce.app/assets/recipes/mideast-baklava-69ed3b3019.webp',
+    ],
   ),
   Evening(
     id: 'e3',
@@ -311,6 +357,13 @@ const List<Evening> demoEvenings = [
     timeLabel: '18:00 – 21:00',
     type: 'عائلي',
     description: 'مثال: قائمة عائلية بسعر خاص للأطفال.',
+    galleryUrls: [
+      'https://media-production.lp-cdn.com/cdn-cgi/image/format=auto,quality=85/https://media-production.lp-cdn.com/media/e83c6af0-fad2-4903-82cd-5b14dae6b54f',
+      'https://cache.marriott.com/is/image/marriotts7prod/mc-hktmk-family-dining-at-go-10875-28989:Wide-Hor?wid=1336&fit=constrain',
+      'https://api.dwumapos.com/demo/restaurant/privatedining.jpg',
+      'https://dreamlifedecor.com/wp-content/uploads/2025/09/stylish_dining_room_candles_dwr1d.jpg',
+      'https://yfldquclkfrcbgiwpjqe.supabase.co/storage/v1/object/public/places-photos/places/ChIJiZsTTw_AUTARf9YwKE7JkKA.jpg',
+    ],
   ),
 ];
 
@@ -320,12 +373,21 @@ final List<Restaurant> allRestaurants = List.of(demoRestaurants);
 
 // تصنيفات الأكلات بالصور
 const List<(String, String)> foodCategories = [
-  ('مشاوي', 'https://kababerbil.com/wp-content/uploads/2023/09/menu-banner.jpg'),
-  ('بيتزا', 'https://static.vecteezy.com/system/resources/previews/009/428/808/original/pizza-shop-cartoon-icon-illustration-food-building-icon-concept-isolated-premium-flat-cartoon-style-vector.jpg'),
-  ('برغر', 'https://techfixated.com/wp-content/uploads/2026/11/Burger-and-fries-Mike-Unsplash-860x574.jpg'),
-  ('أكل عراقي', 'https://www.therecipepassport.com/assets/recipes/iraqi-dolma.webp'),
-  ('سوشي', 'https://img.goodfon.com/original/1024x768/9/ec/food-tasty-suchi-eda-sushi-vkusnoe.jpg'),
-  ('شاورما', 'https://quickygirlrecipes.com/wp-content/uploads/2025/12/Homemade-Chicken-Shawarma-Sandwich-Recipe-Quick-Juicy-Easy-to-Make.png'),
+  ('مشاوي وكباب', 'https://kababerbil.com/wp-content/uploads/2023/09/menu-banner.jpg'),
+  ('بيتزا', 'https://zonedmarketing.com/assets/img/rest-pizza.png'),
+  ('برغر', 'https://images.squarespace-cdn.com/content/v1/66d82df08435630f79930b9a/1793345600701-YFE9KZ5ZHCPL136PO13Y/Sfeervolle+burgerlunch+op+zonnig+terras.png?format=1000w'),
+  ('أكل عراقي', 'https://cuisinedeshorizons.fr/recipes/dolma-irakien.png'),
+  ('سوشي', 'https://img.piri.net/piri/upload/3/2026/7/26/217335a8-lokmadan-sushi-meraklilarina-rehber-niteliginde-bilgiler-sushi-turleri-ve-isimleri.webp'),
+  ('شاورما', 'https://quickeat-api.s3.amazonaws.com/media/elegipcio/ux_web/base_assets/home__banner__desktop__2.webp?cacheBuster=6dd52b81-4f25-4c2f-906a-8f3ab071fc05'),
+  ('مأكولات بحرية', 'https://encexplorer.com/wp-content/uploads/2022/07/Calabash-Seafood-Dorado-fish-1024x536.jpg'),
+  ('باستا', 'https://southerncomfortcabinrentals.icnd-cdn.com/userfiles/fancy-pasta-comp-0F90141A-1850-46A4-9F39E7380151D6FA.png'),
+  ('حلويات', 'https://images.menufans.com/foods/019b4bde57b376c7baf9ae4e57cc455c/featured/large/kunafa-featured.jpg'),
+  ('قهوة ومشروبات', 'https://stat.ameba.jp/user_images/20250523/10/sweetest000/24/a3/j/o1080144015601409005.jpg?caw=800'),
+  ('فطور', 'https://kababerbil.ae/storage/menu/01M0MN9CMH9GAFAV4ZNY5WRVKS.webp'),
+  ('مندي وريزو', 'https://images.deliveryhero.io/image/talabat/MenuItems/Half_Mandi_Chicken_%D9%86%D8%B5%D9%81_%D8%AF%D8%AC638589761309296461.jpg'),
+  ('سلطات وصحي', 'https://assets.st-note.com/production/uploads/images/302997064/rectangle_large_type_2_f7c09178c1415cfd75eacd03ae8a24af.png?fit=bounds&quality=85&width=1280'),
+  ('ستيك', 'https://ishigaki-pipi.com/pipicms/wp-content/uploads/2026/05/Beef_steak_on_sizzling_plate_202605301354.jpeg'),
+  ('شوربات', 'https://www.awesomecuisine.com/wp-content/uploads/2023/03/Lentil-Soup.png'),
 ];
 
 // مفتوح الآن؟ من نص أوقات الدوام مثل ١٠ صباحاً - ١٢ منتصف الليل
@@ -899,7 +961,13 @@ class RestaurantCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         side: const BorderSide(color: Color(0xFF6B5A24)),
       ),
-      child: ListTile(
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: [
+        if (r.photoUrl != null)
+          Image.network(r.photoUrl!, height: 190, width: double.infinity, fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(height: 120, color: kLightGold,
+                  child: Icon(Icons.restaurant, size: 48, color: kDarkGold))),
+        ListTile(
         contentPadding: const EdgeInsets.all(16),
         leading: r.photoUrl != null
             ? ClipRRect(borderRadius: BorderRadius.circular(12),
@@ -937,7 +1005,6 @@ class RestaurantCard extends StatelessWidget {
             style: TextStyle(color: kMuted, height: 1.5),
           ),
         ),
-        isThreeLine: r.galleryUrls.isNotEmpty,
         trailing: IconButton(
           icon: Icon(
             isFavorite ? Icons.favorite : Icons.favorite_border,
@@ -955,7 +1022,8 @@ class RestaurantCard extends StatelessWidget {
             ),
           ),
         ),
-      ),
+        ),
+      ]),
     );
   }
 }
@@ -1671,8 +1739,10 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
   bool _groups = false, _parking = false, _kids = false, _outdoor = false, _booking = false;
   String? _photoUrl;
   final _galleryLinks = TextEditingController();
+  final _dishName = TextEditingController(), _dishDesc = TextEditingController(),
+      _dishPrice = TextEditingController(), _dishPhoto = TextEditingController();
   bool _uploading = false;
-  @override void dispose() { for (final c in [_name,_cuisine,_area,_desc,_hours,_phone,_galleryLinks]) c.dispose(); super.dispose(); }
+  @override void dispose() { for (final c in [_name,_cuisine,_area,_desc,_hours,_phone,_galleryLinks,_dishName,_dishDesc,_dishPrice,_dishPhoto]) c.dispose(); super.dispose(); }
   @override Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('نشر مطعم')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
@@ -1692,6 +1762,18 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
           TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: _field('رقم المطعم')),
           TextField(controller: _galleryLinks, maxLines: 5,
               decoration: _field('روابط صور المطعم (حتى ١٠ صور، كل رابط بسطر)')),
+          const SizedBox(height: 16),
+          const Align(alignment: AlignmentDirectional.centerStart,
+              child: Text('قائمة الأكل — أضف طبقاً بصورته',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
+          const SizedBox(height: 10),
+          TextField(controller: _dishName, decoration: _field('اسم الطبق')),
+          const SizedBox(height: 10),
+          TextField(controller: _dishDesc, decoration: _field('وصف الطبق')),
+          const SizedBox(height: 10),
+          TextField(controller: _dishPrice, decoration: _field('سعر الطبق')),
+          const SizedBox(height: 10),
+          TextField(controller: _dishPhoto, decoration: _field('رابط صورة الطبق')),
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: _uploading ? null : () async {
@@ -1754,7 +1836,12 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
                   description: _desc.text.trim(),
                   priceLevel: '—', hasDelivery: _delivery, familyFriendly: _family, hasEvenings: _evenings, groupsFriendly: _groups, hasParking: _parking, kidsFriendly: _kids, outdoorSeating: _outdoor, hasBooking: _booking,
                   hours: _hours.text.trim().isEmpty ? '—' : _hours.text.trim(),
-                  phone: _phone.text.trim(), menu: const [], tags: const [], lat: userLat, lng: userLng, photoUrl: _photoUrl, galleryUrls: _galleryLinks.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).take(10).toList(),
+                  phone: _phone.text.trim(),
+                  menu: _dishName.text.trim().isEmpty ? const [] : [
+                    MenuItem(_dishName.text.trim(), _dishPrice.text.trim(),
+                        description: _dishDesc.text.trim(),
+                        photoUrl: _dishPhoto.text.trim().isEmpty ? null : _dishPhoto.text.trim()),
+                  ], tags: const [], lat: userLat, lng: userLng, photoUrl: _photoUrl, galleryUrls: _galleryLinks.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).take(10).toList(),
                 ),
                 widget.ownerPhone,
               ));
@@ -1770,6 +1857,10 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
                 'priceLevel': '—',
                 'menu': [],
                 'tags': [],
+                'menu': _dishName.text.trim().isEmpty ? [] : [{
+                  'name': _dishName.text.trim(), 'description': _dishDesc.text.trim(),
+                  'price': _dishPrice.text.trim(), 'photoUrl': _dishPhoto.text.trim(),
+                }],
                 'photoUrl': _photoUrl, 'galleryUrls': _galleryLinks.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).take(10).toList(),
                 'lat': userLat,
                 'lng': userLng,
