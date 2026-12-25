@@ -1,9 +1,22 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
+    function verifiedPhone() {
+      return request.auth != null && request.auth.token.phone_number is string &&
+        request.auth.token.firebase.sign_in_provider == 'phone';
+    }
+    function verifiedGoogleAdmin() {
+      return request.auth != null && request.auth.token.email is string &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.firebase.sign_in_provider == 'google.com' &&
+        firestore.get(/databases/(default)/documents/adminEmails/$(request.auth.token.email.lower())).data.active == true;
+    }
     match /restaurants/{uid}/{allPaths=**} {
-      allow read: if true;
-      allow write: if request.auth != null && request.auth.uid == uid
+      // Published image URLs remain accessible; do not allow listing the bucket.
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && (verifiedPhone() || verifiedGoogleAdmin())
         && request.resource.size < 5 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
     }
