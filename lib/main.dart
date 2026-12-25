@@ -117,9 +117,11 @@ class WainNrouhApp extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class MenuItem {
-  const MenuItem(this.name, this.price);
+  const MenuItem(this.name, this.price, {this.description = '', this.photoUrl});
   final String name;
+  final String description;
   final String price;
+  final String? photoUrl;
 }
 
 class Restaurant {
@@ -141,6 +143,8 @@ class Restaurant {
     this.lng,
     this.photoUrl,
     this.validUntil,
+    this.galleryUrls = const [],
+    this.hasEvenings = false,
   });
 
   final String id;
@@ -159,6 +163,8 @@ class Restaurant {
   final double? lat;
   final double? lng;
   final String? photoUrl;
+  final List<String> galleryUrls; // حتى ١٠ صور
+  final bool hasEvenings; // هل توجد أمسيات في المطعم
   final DateTime? validUntil; // مدى الصلاحية يحدده الأدمن
   bool get isExpired => validUntil != null && DateTime.now().isAfter(validUntil!);
 
@@ -168,7 +174,7 @@ class Restaurant {
         hasDelivery: hasDelivery, familyFriendly: familyFriendly,
         hours: hours, phone: phone, menu: menu, tags: tags,
         featured: featured ?? this.featured,
-        lat: lat, lng: lng, photoUrl: photoUrl, validUntil: validUntil ?? this.validUntil,
+        lat: lat, lng: lng, photoUrl: photoUrl, galleryUrls: galleryUrls, hasEvenings: hasEvenings, validUntil: validUntil ?? this.validUntil,
       );
 }
 
@@ -181,6 +187,7 @@ class Evening {
     required this.timeLabel,
     required this.type,
     required this.description,
+    this.galleryUrls = const [],
   });
 
   final String id;
@@ -190,6 +197,7 @@ class Evening {
   final String timeLabel;
   final String type;
   final String description;
+  final List<String> galleryUrls; // حتى ٥ صور
 }
 
 const List<Restaurant> demoRestaurants = [
@@ -641,19 +649,6 @@ class HomePage extends StatelessWidget {
             )),
           ],
         ),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(
-            backgroundColor: kGold,
-            foregroundColor: Colors.black,
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16)),
-          ),
-          onPressed: () => _pickForMe(context),
-          icon: const Icon(Icons.casino_outlined),
-          label: const Text('اختار لي', style: TextStyle(fontSize: 18)),
-        ),
         const SizedBox(height: 28),
         const Text('مطاعم مقترحة',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
@@ -861,12 +856,13 @@ class RestaurantCard extends StatelessWidget {
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Text(
-            '${r.cuisine} • ${r.area}\nالأسعار: ${r.priceLevel} • '
-            '${r.hasDelivery ? 'بيه توصيل' : 'بدون توصيل'}'
+            '${r.cuisine} • ${r.area}\n'
+            '${r.hasDelivery ? 'بيه توصيل' : 'بدون توصيل'}${r.hasEvenings ? ' • بيه أمسيات' : ''}'
             '${distanceKm(r) != null ? ' • يبعد ${distanceKm(r)!.toStringAsFixed(1)} كم' : ''}',
             style: TextStyle(color: kMuted, height: 1.5),
           ),
         ),
+        isThreeLine: r.galleryUrls.isNotEmpty,
         trailing: IconButton(
           icon: Icon(
             isFavorite ? Icons.favorite : Icons.favorite_border,
@@ -961,30 +957,47 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
               const DemoBadge(),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(r.description, textAlign: TextAlign.center),
+          if (r.galleryUrls.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _PhotoCarousel(urls: r.galleryUrls.take(10).toList()),
+          ],
+          const SizedBox(height: 16),
+          const Align(alignment: AlignmentDirectional.centerStart,
+              child: Text('وصف المطعم', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+          const SizedBox(height: 6),
+          Align(alignment: AlignmentDirectional.centerStart,
+              child: Text(r.description, style: const TextStyle(height: 1.7))),
           const SizedBox(height: 20),
           _InfoRow(Icons.restaurant_menu, 'نوع الأكل', r.cuisine),
           _InfoRow(Icons.place_outlined, 'الموقع', r.area),
           if (distanceKm(r) != null)
             _InfoRow(Icons.my_location_outlined, 'يبعد عنك', '${distanceKm(r)!.toStringAsFixed(1)} كم'),
-          _InfoRow(Icons.payments_outlined, 'مستوى الأسعار', r.priceLevel),
           _InfoRow(Icons.delivery_dining_outlined, 'التوصيل',
               r.hasDelivery ? 'متوفر' : 'غير متوفر'),
+          _InfoRow(Icons.nightlife_outlined, 'أمسيات في المطعم',
+              r.hasEvenings ? 'توجد أمسيات' : 'لا توجد أمسيات'),
           _InfoRow(Icons.family_restroom_outlined, 'عائلي',
               r.familyFriendly ? 'مناسب للعائلات' : 'قعدة هادئة'),
           _InfoRow(Icons.schedule_outlined, 'أوقات الدوام', r.hours),
           _InfoRow(Icons.phone_outlined, 'التواصل', r.phone),
           const SizedBox(height: 20),
-          const Text('من المنيو',
+          const Text('قائمة الأكل',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           for (final item in r.menu)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(item.name),
-              trailing: Text(item.price,
-                  style: TextStyle(color: kDarkGold)),
+            Card(
+              child: ListTile(
+                leading: item.photoUrl != null
+                    ? ClipRRect(borderRadius: BorderRadius.circular(10),
+                        child: Image.network(item.photoUrl!, width: 56, height: 56, fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Icon(Icons.restaurant_menu, color: kDarkGold)))
+                    : CircleAvatar(backgroundColor: kLightGold,
+                        child: Icon(Icons.restaurant_menu, color: kDarkGold)),
+                title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: item.description.isEmpty ? null : Text(item.description),
+                trailing: Text(item.price,
+                    style: TextStyle(color: kDarkGold, fontWeight: FontWeight.bold)),
+              ),
             ),
           const SizedBox(height: 20),
           Row(
@@ -1194,10 +1207,34 @@ class EveningCard extends StatelessWidget {
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.all(16),
-        leading: CircleAvatar(
-          backgroundColor: kLightGold,
-          child: Icon(Icons.nightlife, color: kDarkGold),
+        onTap: () => showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          builder: (_) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(e.title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                Text('${e.place} • ${e.dateLabel} • ${e.timeLabel}', style: TextStyle(color: kDarkGold)),
+                const SizedBox(height: 10),
+                Text(e.description, style: const TextStyle(height: 1.7)),
+                if (e.galleryUrls.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  _PhotoCarousel(urls: e.galleryUrls.take(5).toList()),
+                ],
+              ]),
+            ),
+          ),
         ),
+        leading: e.galleryUrls.isNotEmpty
+            ? ClipRRect(borderRadius: BorderRadius.circular(12),
+                child: Image.network(e.galleryUrls.first, width: 52, height: 52, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Icon(Icons.nightlife, color: kDarkGold)))
+            : CircleAvatar(
+                backgroundColor: kLightGold,
+                child: Icon(Icons.nightlife, color: kDarkGold),
+              ),
         title: Row(
           children: [
             Expanded(
@@ -1296,18 +1333,16 @@ class AccountPage extends StatefulWidget {
 
 class _AccountPageState extends State<AccountPage> {
   final _phoneController = TextEditingController();
-  final _codeController = TextEditingController();
-  bool _codeSent = false;
+  final _nameController = TextEditingController();
   String? _signedInPhone;
   String? _error;
   String _accountType = 'زائر'; // زائر أو صاحب مطعم
-  String? _verificationId;
   bool _busy = false;
 
   @override
   void dispose() {
     _phoneController.dispose();
-    _codeController.dispose();
+    _nameController.dispose();
     super.dispose();
   }
 
@@ -1330,48 +1365,28 @@ class _AccountPageState extends State<AccountPage> {
     });
   }
 
-  Future<void> _sendCode() async {
+  Future<void> _simpleRegister() async {
     final phone = _normalizedPhone;
+    if (_nameController.text.trim().isEmpty) {
+      setState(() => _error = 'دخّل الاسم');
+      return;
+    }
     if (!RegExp(r'^07[0-9]{9}$').hasMatch(phone)) {
       setState(() => _error = 'دخّل رقم موبايل عراقي صحيح يبدي بـ 07');
       return;
     }
     setState(() { _busy = true; _error = null; });
-    await FirebaseService.sendOtp(
-      '+964${phone.substring(1)}',
-      onCodeSent: (id) {
-        if (!mounted) return;
-        setState(() { _busy = false; _verificationId = id; _codeSent = true; });
-      },
-      onError: (e) {
-        if (!mounted) return;
-        setState(() { _busy = false; _error = 'ما وصل الرمز: $e'; });
-      },
-      onAutoVerified: (_) => _afterSignIn(),
-    );
-  }
-
-  Future<void> _verifyCode() async {
-    if (_verificationId == null) {
-      setState(() => _error = 'اطلب رمز التحقق أولاً');
-      return;
-    }
-    setState(() { _busy = true; _error = null; });
-    try {
-      await FirebaseService.verifyOtp(_verificationId!, _codeController.text.trim());
-      await _afterSignIn();
-    } catch (_) {
-      if (!mounted) return;
-      setState(() { _busy = false; _error = 'الرمز غير صحيح أو منتهي، حاول مرة ثانية'; });
-    }
+    final type = _accountType == 'صاحب مطعم' ? 'owner' : 'visitor';
+    await FirebaseServiceSimple.simpleRegister(_nameController.text.trim(), phone, type);
+    if (!mounted) return;
+    setState(() { _busy = false; _signedInPhone = phone; });
   }
 
   void _signOut() {
     FirebaseServiceExtras.signOut();
     setState(() {
         _signedInPhone = null;
-        _codeSent = false;
-        _codeController.clear();
+
       });
   }
 
@@ -1390,8 +1405,8 @@ class _AccountPageState extends State<AccountPage> {
         const SizedBox(height: 8),
         Text(
           _signedInPhone == null
-              ? 'تكدر تتصفح المطاعم والأمسيات بدون حساب. التسجيل اختياري حتى تحفظ مفضلتك وتوصلك العروض.'
-              : 'مسجلة دخول برقم $_signedInPhone',
+              ? 'تكدر تتصفح المطاعم والأمسيات بدون حساب. التسجيل بسيط واختياري حتى تحفظ مفضلتك وتوصلك العروض.'
+              : 'مسجل دخول برقم $_signedInPhone',
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 16, height: 1.5),
         ),
@@ -1400,8 +1415,8 @@ class _AccountPageState extends State<AccountPage> {
           Card(
             child: ListTile(
               leading: Icon(Icons.verified_outlined, color: kDarkGold),
-              title: Text('حسابك مفعّل'),
-              subtitle: Text('المفضلة والعروض راح ترتبط بحسابك من نربط قاعدة البيانات.'),
+              title: const Text('حسابك مفعّل'),
+              subtitle: const Text('المفضلة والعروض مرتبطة بحسابك.'),
             ),
           ),
           const SizedBox(height: 16),
@@ -1455,6 +1470,16 @@ class _AccountPageState extends State<AccountPage> {
           ),
           const SizedBox(height: 16),
           TextField(
+            controller: _nameController,
+            decoration: InputDecoration(
+              labelText: 'الاسم',
+              hintText: 'اسمك الكريم',
+              prefixIcon: Icon(Icons.person_outline),
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
             controller: _phoneController,
             keyboardType: TextInputType.phone,
             textDirection: TextDirection.ltr,
@@ -1465,49 +1490,24 @@ class _AccountPageState extends State<AccountPage> {
               border: OutlineInputBorder(),
             ),
           ),
-          if (_codeSent) ...[
-            const SizedBox(height: 14),
-            TextField(
-              controller: _codeController,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              textDirection: TextDirection.ltr,
-              decoration: InputDecoration(
-                labelText: 'رمز التحقق',
-                hintText: '------',
-                helperText: 'الرمز يوصلك برسالة SMS على رقمك',
-                prefixIcon: Icon(Icons.sms_outlined),
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
           if (_error != null) ...[
             const SizedBox(height: 10),
             Text(_error!, style: const TextStyle(color: Colors.red)),
           ],
           const SizedBox(height: 18),
           FilledButton.icon(
-            onPressed: _codeSent ? _verifyCode : _sendCode,
-            icon: Icon(_codeSent ? Icons.check : Icons.sms_outlined),
-            label: Text(_codeSent ? 'تأكيد الرمز والدخول' : 'إرسال رمز التحقق'),
+            onPressed: _busy ? null : _simpleRegister,
+            icon: const Icon(Icons.how_to_reg_outlined),
+            label: Text(_busy ? 'جاري التسجيل…' : 'تسجيل بسيط'),
             style: FilledButton.styleFrom(
               backgroundColor: kGold,
               foregroundColor: Colors.black,
               padding: const EdgeInsets.symmetric(vertical: 15),
             ),
           ),
-          if (_codeSent)
-            TextButton(
-              onPressed: () => setState(() {
-                _codeSent = false;
-                _codeController.clear();
-                _error = null;
-              }),
-              child: const Text('تغيير رقم الموبايل'),
-            ),
           const SizedBox(height: 12),
           const Text(
-            'ما راح نطلب تسجيل حتى تتصفح. الحساب بس للمفضلة والحجز والتقييم والعروض.',
+            'ما راح نطلب تسجيل حتى تتصفح. الحساب بس للمفضلة والتقييم والعروض.',
             textAlign: TextAlign.center,
           ),
         ],
@@ -1587,10 +1587,11 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
   final _name = TextEditingController(), _cuisine = TextEditingController(),
       _area = TextEditingController(), _desc = TextEditingController(),
       _hours = TextEditingController(), _phone = TextEditingController();
-  bool _delivery = false, _family = false;
+  bool _delivery = false, _family = false, _evenings = false;
   String? _photoUrl;
+  final _galleryLinks = TextEditingController();
   bool _uploading = false;
-  @override void dispose() { for (final c in [_name,_cuisine,_area,_desc,_hours,_phone]) c.dispose(); super.dispose(); }
+  @override void dispose() { for (final c in [_name,_cuisine,_area,_desc,_hours,_phone,_galleryLinks]) c.dispose(); super.dispose(); }
   @override Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('نشر مطعم')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
@@ -1608,6 +1609,9 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
           TextField(controller: _hours, decoration: _field('أوقات الدوام', hint: 'يوميًا 11:00 – 23:00')),
           const SizedBox(height: 12),
           TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: _field('رقم المطعم')),
+          TextField(controller: _galleryLinks, maxLines: 5,
+              decoration: _field('روابط صور المطعم (حتى ١٠ صور، كل رابط بسطر)')),
+          const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: _uploading ? null : () async {
               final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600);
@@ -1636,6 +1640,8 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
             icon: const Icon(Icons.my_location_outlined),
             label: Text(userLat != null ? 'موقع المطعم محدد ✓' : 'تحديد موقع المطعم الحالي'),
           ),
+          SwitchListTile(title: const Text('هل توجد أمسيات في المطعم؟'), value: _evenings,
+              onChanged: (v) => setState(() => _evenings = v)),
           SwitchListTile(title: const Text('بيه توصيل'), value: _delivery,
               onChanged: (v) => setState(() => _delivery = v)),
           SwitchListTile(title: const Text('مناسب للعائلات'), value: _family,
@@ -1655,9 +1661,9 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
                   cuisine: _cuisine.text.trim().isEmpty ? 'مطعم' : _cuisine.text.trim(),
                   area: _area.text.trim(),
                   description: _desc.text.trim(),
-                  priceLevel: '—', hasDelivery: _delivery, familyFriendly: _family,
+                  priceLevel: '—', hasDelivery: _delivery, familyFriendly: _family, hasEvenings: _evenings,
                   hours: _hours.text.trim().isEmpty ? '—' : _hours.text.trim(),
-                  phone: _phone.text.trim(), menu: const [], tags: const [], lat: userLat, lng: userLng, photoUrl: _photoUrl,
+                  phone: _phone.text.trim(), menu: const [], tags: const [], lat: userLat, lng: userLng, photoUrl: _photoUrl, galleryUrls: _galleryLinks.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).take(10).toList(),
                 ),
                 widget.ownerPhone,
               ));
@@ -1668,12 +1674,12 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
                 'description': _desc.text.trim(),
                 'hours': _hours.text.trim(),
                 'phone': _phone.text.trim(),
-                'hasDelivery': _delivery,
+                'hasDelivery': _delivery, 'hasEvenings': _evenings,
                 'familyFriendly': _family,
                 'priceLevel': '—',
                 'menu': [],
                 'tags': [],
-                'photoUrl': _photoUrl,
+                'photoUrl': _photoUrl, 'galleryUrls': _galleryLinks.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).take(10).toList(),
                 'lat': userLat,
                 'lng': userLng,
               });
@@ -2191,10 +2197,11 @@ class _AdminHistoricalFormPageState extends State<AdminHistoricalFormPage> {
   final _era = TextEditingController();
   final _desc = TextEditingController();
   final _image = TextEditingController();
+  final _gallery = TextEditingController();
 
   @override
   void dispose() {
-    _name.dispose(); _city.dispose(); _era.dispose(); _desc.dispose(); _image.dispose();
+    _name.dispose(); _city.dispose(); _era.dispose(); _desc.dispose(); _image.dispose(); _gallery.dispose();
     super.dispose();
   }
 
@@ -2214,6 +2221,28 @@ class _AdminHistoricalFormPageState extends State<AdminHistoricalFormPage> {
           TextField(controller: _desc, maxLines: 4, decoration: _field('معلومات عن المكان')),
           const SizedBox(height: 12),
           TextField(controller: _image, decoration: _field('رابط صورة المكان')),
+          const SizedBox(height: 12),
+          TextField(controller: _gallery, maxLines: 5,
+              decoration: _field('روابط صور إضافية (حتى ٥، كل رابط بسطر)')),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600);
+              if (picked == null) return;
+              final bytes = await picked.readAsBytes();
+              final url = await FirebaseServiceExtras.uploadRestaurantPhoto(
+                  bytes, 'historical-${DateTime.now().millisecondsSinceEpoch}.jpg');
+              if (!mounted) return;
+              if (url != null) {
+                setState(() => _image.text = url);
+                _done(context, 'انرفعت صورتك وانحفظت');
+              } else {
+                _done(context, 'رفع الصور من الجهاز يحتاج تفعيل Firebase Storage، أو الصق رابط صورة');
+              }
+            },
+            icon: const Icon(Icons.photo_library_outlined),
+            label: const Text('إضافة صورة من عندك'),
+          ),
           const SizedBox(height: 16),
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black,
@@ -2230,13 +2259,14 @@ class _AdminHistoricalFormPageState extends State<AdminHistoricalFormPage> {
                 era: _era.text.trim(),
                 description: _desc.text.trim(),
                 imageUrl: _image.text.trim(),
+                galleryUrls: _gallery.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).take(5).toList(),
                 lat: userLat ?? 33.3152,
                 lng: userLng ?? 44.3661,
               );
               allHistoricalPlaces.add(place);
               final saved = await FirebaseServiceMore.saveHistoricalPlace({
                 'name': place.name, 'city': place.city, 'era': place.era,
-                'description': place.description, 'imageUrl': place.imageUrl,
+                'description': place.description, 'imageUrl': place.imageUrl, 'galleryUrls': place.galleryUrls,
                 'lat': place.lat, 'lng': place.lng,
               });
               if (!context.mounted) return;
@@ -2260,7 +2290,7 @@ class _AdminHistoricalFormPageState extends State<AdminHistoricalFormPage> {
                 tooltip: 'تعديل',
                 onPressed: () => setState(() {
                   _name.text = h.name; _city.text = h.city; _era.text = h.era;
-                  _desc.text = h.description; _image.text = h.imageUrl;
+                  _desc.text = h.description; _image.text = h.imageUrl; _gallery.text = h.galleryUrls.join('\n');
                 }),
               ),
             ),
@@ -2378,4 +2408,40 @@ Future<void> showDirectionsChooser(
       ),
     ),
   );
+}
+
+// ---------- معرض صور عام ----------
+class _PhotoCarousel extends StatefulWidget {
+  const _PhotoCarousel({required this.urls});
+  final List<String> urls;
+  @override
+  State<_PhotoCarousel> createState() => _PhotoCarouselState();
+}
+
+class _PhotoCarouselState extends State<_PhotoCarousel> {
+  int _index = 0;
+  @override
+  Widget build(BuildContext context) {
+    final images = widget.urls.where((u) => u.isNotEmpty).toList();
+    if (images.isEmpty) return const SizedBox.shrink();
+    return Column(children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: SizedBox(
+          height: 240,
+          child: PageView.builder(
+            itemCount: images.length,
+            onPageChanged: (i) => setState(() => _index = i),
+            itemBuilder: (context, i) => Image.network(images[i],
+                height: 240, width: double.infinity, fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(height: 240, color: kLightGold,
+                    child: Icon(Icons.photo_outlined, size: 64, color: kDarkGold))),
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text('صورة ${_index + 1} من ${images.length} — اسحب لعرض باقي الصور',
+          style: TextStyle(color: kMuted, fontSize: 13)),
+    ]);
+  }
 }

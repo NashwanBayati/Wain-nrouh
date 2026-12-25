@@ -309,3 +309,23 @@ extension FirebaseServiceValidity on FirebaseService {
     } catch (_) { return false; }
   }
 }
+
+// --- تسجيل بسيط بدون SMS ---
+extension FirebaseServiceSimple on FirebaseService {
+  static Future<bool> simpleRegister(String name, String phone, String accountType) async {
+    if (!FirebaseService.ready) return false;
+    try {
+      if (FirebaseAuth.instance.currentUser == null) {
+        await FirebaseAuth.instance.signInAnonymously();
+      }
+      final uid = FirebaseAuth.instance.currentUser!.uid;
+      await FirebaseFirestore.instance.collection('users').doc(uid).set({
+        'displayName': name,
+        'phone': phone,
+        'accountType': accountType,
+        'createdAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      return true;
+    } catch (_) { return false; }
+  }
+}
