@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wain_nrouh/main.dart';
@@ -18,7 +19,7 @@ void main() {
     expect(find.text('أهلاً بيك كضيف'), findsOneWidget);
     expect(find.text('إرسال رمز التحقق'), findsOneWidget);
     expect(find.text('تسجيل بسيط'), findsNothing);
-    await tester.ensureVisible(find.text('دخول الإدارة (الأدمن)'));
+    await tester.scrollUntilVisible(find.text('دخول الإدارة (الأدمن)'), 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('دخول الإدارة (الأدمن)'));
     await tester.pumpAndSettle();
     expect(find.text('دخول لوحة الأدمن'), findsOneWidget);
