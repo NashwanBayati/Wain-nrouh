@@ -465,7 +465,7 @@ class DemoBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: kGold),
       ),
-      child: const Text('مثال للعرض',
+      child: Text('مثال للعرض',
           style: TextStyle(fontSize: 11, color: kDarkGold)),
     );
   }
@@ -761,11 +761,11 @@ class _RestaurantsPageState extends State<RestaurantsPage> {
       children: [
         const Text('وين ناكل؟',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-        const Text('كل المطاعم المعروضة حاليًا أمثلة للعرض فقط.',
+        Text('كل المطاعم المعروضة حاليًا أمثلة للعرض فقط.',
             style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         TextField(
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             hintText: 'ابحث هنا…',
             prefixIcon: Icon(Icons.search, color: kDarkGold),
           ),
@@ -1069,7 +1069,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
               Expanded(
                 child: TextField(
                   controller: _commentController,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     hintText: 'اكتب تعليقك…',
                     border: OutlineInputBorder(),
                   ),
@@ -1151,7 +1151,7 @@ class EveningsPage extends StatelessWidget {
       children: [
         const Text('أمسيات وفعاليات',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-        const Text('كل الأمسيات المعروضة حاليًا أمثلة للعرض فقط.',
+        Text('كل الأمسيات المعروضة حاليًا أمثلة للعرض فقط.',
             style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         for (final e in demoEvenings)
@@ -1253,7 +1253,7 @@ class FavoritesPage extends StatelessWidget {
       children: [
         const Text('المفضلة',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-        const Text('تنحفظ هنا خلال جلستك الحالية.',
+        Text('تنحفظ هنا خلال جلستك الحالية.',
             style: TextStyle(color: kMuted)),
         const SizedBox(height: 16),
         if (restaurants.isEmpty && evenings.isEmpty)
@@ -1454,7 +1454,7 @@ class _AccountPageState extends State<AccountPage> {
             controller: _phoneController,
             keyboardType: TextInputType.phone,
             textDirection: TextDirection.ltr,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'رقم الموبايل',
               hintText: '07xxxxxxxxx',
               prefixIcon: Icon(Icons.phone_android_outlined),
@@ -1468,7 +1468,7 @@ class _AccountPageState extends State<AccountPage> {
               keyboardType: TextInputType.number,
               maxLength: 6,
               textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'رمز التحقق',
                 hintText: '------',
                 helperText: 'الرمز يوصلك برسالة SMS على رقمك',
