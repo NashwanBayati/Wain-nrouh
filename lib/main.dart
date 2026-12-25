@@ -82,11 +82,21 @@ class WainNrouhApp extends StatelessWidget {
           elevation: 0,
           centerTitle: true,
         ),
+        navigationBarTheme: NavigationBarThemeData(
+          backgroundColor: kCard,
+          indicatorColor: kGold,
+          labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+              color: kInk, fontSize: 12,
+              fontWeight: states.contains(WidgetState.selected) ? FontWeight.bold : FontWeight.normal)),
+          iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+              color: states.contains(WidgetState.selected) ? Colors.black : kDarkGold)),
+        ),
         chipTheme: ChipThemeData(
           backgroundColor: kCard,
           selectedColor: kGold,
           side: BorderSide(color: kGold),
           labelStyle: TextStyle(color: kInk),
+          secondaryLabelStyle: const TextStyle(color: Colors.black, fontWeight: FontWeight.w600),
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
@@ -321,7 +331,7 @@ const List<Evening> demoEvenings = [
     id: 'e1',
     title: 'أمسية موسيقية (مثال للعرض)',
     place: 'مطعم المثال العراقي',
-    dateLabel: 'الكمعة القادمة',
+    dateLabel: 'الجمعة القادمة',
     timeLabel: '19:00 – 22:00',
     type: 'موسيقى وعشاء',
     description: 'مثال: أمسية عود مع عشاء شرقي. الحجز بالتواصل مع المكان.',
@@ -373,21 +383,21 @@ final List<Restaurant> allRestaurants = List.of(demoRestaurants);
 
 // تصنيفات الأكلات بالصور
 const List<(String, String)> foodCategories = [
-  ('مشاوي وكباب', 'https://kababerbil.com/wp-content/uploads/2023/09/menu-banner.jpg'),
-  ('بيتزا', 'https://zonedmarketing.com/assets/img/rest-pizza.png'),
-  ('برغر', 'https://images.squarespace-cdn.com/content/v1/66d82df08435630f79930b9a/1793345600701-YFE9KZ5ZHCPL136PO13Y/Sfeervolle+burgerlunch+op+zonnig+terras.png?format=1000w'),
-  ('أكل عراقي', 'https://cuisinedeshorizons.fr/recipes/dolma-irakien.png'),
-  ('سوشي', 'https://img.piri.net/piri/upload/3/2026/7/26/217335a8-lokmadan-sushi-meraklilarina-rehber-niteliginde-bilgiler-sushi-turleri-ve-isimleri.webp'),
+  ('مشاوي وكباب', 'https://commons.wikimedia.org/wiki/Special:FilePath/Kebab%20Gerashi.jpg?width=800'),
+  ('بيتزا', 'https://commons.wikimedia.org/wiki/Special:FilePath/Margherita%20Originale.JPG?width=800'),
+  ('برغر', 'https://commons.wikimedia.org/wiki/Special:FilePath/Big%20Mac%20hamburger.jpg?width=800'),
+  ('أكل عراقي', 'https://commons.wikimedia.org/wiki/Special:FilePath/Vorspeise%20mit%20Dolma%20und%20Tzatziki.jpg?width=800'),
+  ('سوشي', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/2007feb-sushi-odaiba-manytypes.jpg/960px-2007feb-sushi-odaiba-manytypes.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'),
   ('شاورما', 'https://quickeat-api.s3.amazonaws.com/media/elegipcio/ux_web/base_assets/home__banner__desktop__2.webp?cacheBuster=6dd52b81-4f25-4c2f-906a-8f3ab071fc05'),
-  ('مأكولات بحرية', 'https://encexplorer.com/wp-content/uploads/2022/07/Calabash-Seafood-Dorado-fish-1024x536.jpg'),
-  ('باستا', 'https://southerncomfortcabinrentals.icnd-cdn.com/userfiles/fancy-pasta-comp-0F90141A-1850-46A4-9F39E7380151D6FA.png'),
-  ('حلويات', 'https://images.menufans.com/foods/019b4bde57b376c7baf9ae4e57cc455c/featured/large/kunafa-featured.jpg'),
-  ('قهوة ومشروبات', 'https://stat.ameba.jp/user_images/20250523/10/sweetest000/24/a3/j/o1080144015601409005.jpg?caw=800'),
-  ('فطور', 'https://kababerbil.ae/storage/menu/01M0MN9CMH9GAFAV4ZNY5WRVKS.webp'),
-  ('مندي وريزو', 'https://images.deliveryhero.io/image/talabat/MenuItems/Half_Mandi_Chicken_%D9%86%D8%B5%D9%81_%D8%AF%D8%AC638589761309296461.jpg'),
-  ('سلطات وصحي', 'https://assets.st-note.com/production/uploads/images/302997064/rectangle_large_type_2_f7c09178c1415cfd75eacd03ae8a24af.png?fit=bounds&quality=85&width=1280'),
-  ('ستيك', 'https://ishigaki-pipi.com/pipicms/wp-content/uploads/2026/05/Beef_steak_on_sizzling_plate_202605301354.jpeg'),
-  ('شوربات', 'https://www.awesomecuisine.com/wp-content/uploads/2023/03/Lentil-Soup.png'),
+  ('مأكولات بحرية', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/140531_Forellen_auf_dem_Grill.jpg/960px-140531_Forellen_auf_dem_Grill.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'),
+  ('باستا', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/%28Pasta%29_by_David_Adam_Kess_%28pic.2%29.jpg/960px-%28Pasta%29_by_David_Adam_Kess_%28pic.2%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'),
+  ('حلويات', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a2/Kunafa%2C_Bangalore_%282025%29_01.jpg/960px-Kunafa%2C_Bangalore_%282025%29_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'),
+  ('قهوة ومشروبات', 'https://upload.wikimedia.org/wikipedia/commons/4/49/A_dallah_a_traditional_Arabic_coffee_pot_with_cups_and_coffee_beans.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled'),
+  ('فطور', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7b/A_breakfast_of_eggs%2C_bacon%2C_and_tea_01.jpg/960px-A_breakfast_of_eggs%2C_bacon%2C_and_tea_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'),
+  ('مندي وريزو', 'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Al_Faham_Chicken_Mandi_%28Kuzhimanthi%29.jpg/960px-Al_Faham_Chicken_Mandi_%28Kuzhimanthi%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'),
+  ('سلطات وصحي', 'https://commons.wikimedia.org/wiki/Special:FilePath/Salad%20platter.jpg?width=800'),
+  ('ستيك', 'https://commons.wikimedia.org/wiki/Special:FilePath/Charcoal%20Steak.jpg?width=800'),
+  ('شوربات', 'https://commons.wikimedia.org/wiki/Special:FilePath/Homemade%20Lentil%20Soup%20-%20Lavash%202025-02-10.jpg?width=800'),
 ];
 
 // مفتوح الآن؟ من نص أوقات الدوام مثل ١٠ صباحاً - ١٢ منتصف الليل
@@ -398,6 +408,8 @@ bool isOpenNow(Restaurant r) {
   // تقدير بسيط: أغلب المطاعم 10 صباحاً إلى 12 ليلاً
   return now >= 10 || now < 1;
 }
+
+final ValueNotifier<String> dishQuery = ValueNotifier('');
 
 // موقع المستخدم الحالي (بإذنه) حتى نرتب الأقرب إليه
 double? userLat;
@@ -613,52 +625,6 @@ class HomePage extends StatelessWidget {
   final Set<String> favRestaurants;
   final ValueChanged<String> onToggleRestaurant;
 
-  Future<void> _pickForMe(BuildContext context) async {
-    final moods = ['عراقي', 'شرقي', 'كافيه', 'عائلي', 'توصيل'];
-    final chosen = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: kCard,
-        title: const Text('شنو مزاجك اليوم؟'),
-        content: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final m in moods)
-              ActionChip(
-                label: Text(m),
-                onPressed: () => Navigator.pop(ctx, m),
-              ),
-            ActionChip(
-              label: const Text('أي شي'),
-              onPressed: () => Navigator.pop(ctx, ''),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (chosen == null || !context.mounted) return;
-    final pool = allRestaurants
-        .where((r) =>
-            chosen.isEmpty ||
-            r.cuisine == chosen ||
-            r.tags.contains(chosen))
-        .toList();
-    if (pool.isEmpty) return;
-    final pick = pool[Random().nextInt(pool.length)];
-    if (!context.mounted) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => RestaurantDetailPage(
-          restaurant: pick,
-          isFavorite: favRestaurants.contains(pick.id),
-          onToggleFavorite: () => onToggleRestaurant(pick.id),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return ListView(
@@ -695,7 +661,7 @@ class HomePage extends StatelessWidget {
             hintText: 'ابحث عن أكلة محددة… كباب، بيتزا، دولمة',
             prefixIcon: Icon(Icons.search, color: kDarkGold),
           ),
-          onSubmitted: (_) => onOpenRestaurants(),
+          onSubmitted: (v) { dishQuery.value = v.trim(); onOpenRestaurants(); },
         ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
@@ -727,15 +693,18 @@ class HomePage extends StatelessWidget {
           children: [
             for (final (name, image) in foodCategories)
               InkWell(
-                onTap: onOpenRestaurants,
+                onTap: () { dishQuery.value = name; onOpenRestaurants(); },
                 borderRadius: BorderRadius.circular(16),
                 child: Column(children: [
                   Expanded(
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(16),
-                      child: Image.network(image, width: double.infinity, fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(color: kLightGold,
-                              child: Icon(Icons.restaurant, color: kDarkGold))),
+                      child: Image.network(image, width: double.infinity, height: double.infinity, fit: BoxFit.cover,
+                          loadingBuilder: (_, child, progress) => progress == null ? child
+                              : Container(color: kLightGold, alignment: Alignment.center,
+                                  child: CircularProgressIndicator(color: kDarkGold)),
+                          errorBuilder: (_, __, ___) => Container(color: kLightGold, alignment: Alignment.center,
+                              child: Icon(Icons.restaurant, color: kDarkGold, size: 36))),
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -872,7 +841,8 @@ class RestaurantsPage extends StatefulWidget {
 }
 
 class _RestaurantsPageState extends State<RestaurantsPage> {
-  String _query = '';
+  String _query = dishQuery.value;
+  final _searchController = TextEditingController(text: dishQuery.value);
   String _filter = 'الكل';
   static const _filters = ['الكل', 'عراقي', 'شرقي', 'كافيه', 'عائلي', 'توصيل'];
 
@@ -965,18 +935,13 @@ class RestaurantCard extends StatelessWidget {
       child: Column(children: [
         if (r.photoUrl != null)
           Image.network(r.photoUrl!, height: 190, width: double.infinity, fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(height: 120, color: kLightGold,
+              loadingBuilder: (_, child, progress) => progress == null ? child
+                  : Container(height: 190, color: kLightGold, alignment: Alignment.center,
+                      child: CircularProgressIndicator(color: kDarkGold)),
+              errorBuilder: (_, __, ___) => Container(height: 190, color: kLightGold, alignment: Alignment.center,
                   child: Icon(Icons.restaurant, size: 48, color: kDarkGold))),
         ListTile(
         contentPadding: const EdgeInsets.all(16),
-        leading: r.photoUrl != null
-            ? ClipRRect(borderRadius: BorderRadius.circular(12),
-                child: Image.network(r.photoUrl!, width: 52, height: 52, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const Icon(Icons.restaurant, color: kGold)))
-            : CircleAvatar(
-                backgroundColor: kLightGold,
-                child: Icon(Icons.restaurant, color: kDarkGold),
-              ),
         title: Row(
           children: [
             Expanded(
@@ -1234,7 +1199,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
               Expanded(
                 child: TextField(
                   controller: _commentController,
-                  decoration: InputDecoration(
+                  decoration: const InputDecoration(
                     hintText: 'اكتب تعليقك…',
                     border: OutlineInputBorder(),
                   ),
@@ -1616,10 +1581,15 @@ class _AccountPageState extends State<AccountPage> {
             selected: {_accountType},
             onSelectionChanged: (v) => setState(() => _accountType = v.first),
           ),
+          if (_accountType == 'صاحب مطعم') ...[
+            const SizedBox(height: 10),
+            Text('بعد التسجيل راح تظهر لك أدوات صاحب المطعم: نشر مطعمك وصوره وقائمة الأكل وطلب إعلان مميز، ويننشر بعد مراجعة الأدمن.',
+                style: TextStyle(color: kMuted, height: 1.5)),
+          ],
           const SizedBox(height: 16),
           TextField(
             controller: _nameController,
-            decoration: InputDecoration(
+            decoration: const InputDecoration(
               labelText: 'الاسم',
               hintText: 'اسمك الكريم',
               prefixIcon: Icon(Icons.person_outline),
@@ -1631,7 +1601,7 @@ class _AccountPageState extends State<AccountPage> {
             controller: _phoneController,
             keyboardType: TextInputType.phone,
             textDirection: TextDirection.ltr,
-            decoration: InputDecoration(
+            decoration: const InputDecoration(
               labelText: 'رقم الموبايل',
               hintText: '07xxxxxxxxx',
               prefixIcon: Icon(Icons.phone_android_outlined),
@@ -2280,13 +2250,17 @@ class MapPage extends StatelessWidget {
     final center = ll.LatLng(userLat ?? 33.3152, userLng ?? 44.3661);
     return Scaffold(
       appBar: AppBar(title: const Text('خريطة الأماكن')),
-      body: FlutterMap(
+      body: Stack(children: [
+        FlutterMap(
         options: MapOptions(initialCenter: center, initialZoom: userLat == null ? 6 : 12),
         children: [
           TileLayer(
             urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
             userAgentPackageName: 'iq.wain.nrouh',
           ),
+          const RichAttributionWidget(attributions: [
+            TextSourceAttribution('OpenStreetMap contributors'),
+          ]),
           MarkerLayer(markers: [
             if (userLat != null)
               Marker(
@@ -2316,7 +2290,16 @@ class MapPage extends StatelessWidget {
               ),
           ]),
         ],
-      ),
+        ),
+        PositionedDirectional(
+          top: 12, start: 12,
+          child: Card(child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Text('🍽 مطعم   🏛 مكان تاريخي   📍 موقعك',
+                style: TextStyle(color: kInk, fontSize: 13)),
+          )),
+        ),
+      ]),
     );
   }
 }
@@ -2507,6 +2490,8 @@ class _HistoricalGalleryState extends State<_HistoricalGallery> {
           child: SizedBox(
             height: 260,
             child: PageView.builder(
+            key: ValueKey(_index),
+            controller: PageController(initialPage: _index),
               itemCount: images.length,
               onPageChanged: (i) => setState(() => _index = i),
               itemBuilder: (context, i) => Image.network(
@@ -2612,6 +2597,8 @@ class _PhotoCarouselState extends State<_PhotoCarousel> {
         child: SizedBox(
           height: 240,
           child: PageView.builder(
+            key: ValueKey(_index),
+            controller: PageController(initialPage: _index),
             itemCount: images.length,
             onPageChanged: (i) => setState(() => _index = i),
             itemBuilder: (context, i) => Image.network(images[i],
@@ -2622,8 +2609,14 @@ class _PhotoCarouselState extends State<_PhotoCarousel> {
         ),
       ),
       const SizedBox(height: 8),
-      Text('صورة ${_index + 1} من ${images.length} — اسحب لعرض باقي الصور',
-          style: TextStyle(color: kMuted, fontSize: 13)),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        IconButton(icon: Icon(Icons.chevron_right, color: kDarkGold),
+            onPressed: _index > 0 ? () => setState(() => _index--) : null),
+        Text('صورة ${_index + 1} من ${images.length}',
+            style: TextStyle(color: kMuted, fontSize: 13)),
+        IconButton(icon: Icon(Icons.chevron_left, color: kDarkGold),
+            onPressed: _index < images.length - 1 ? () => setState(() => _index++) : null),
+      ]),
     ]);
   }
 }
@@ -2638,7 +2631,8 @@ class DishesPage extends StatefulWidget {
 }
 
 class _DishesPageState extends State<DishesPage> {
-  String _query = '';
+  String _query = dishQuery.value;
+  final _searchController = TextEditingController(text: dishQuery.value);
   double? _maxKm;
   bool _openNow = false, _family = false, _groups = false;
   bool _parking = false, _kids = false, _outdoor = false;
@@ -2676,6 +2670,7 @@ class _DishesPageState extends State<DishesPage> {
             style: TextStyle(color: kMuted, height: 1.5)),
         const SizedBox(height: 14),
         TextField(
+          controller: _searchController,
           decoration: InputDecoration(
             hintText: 'شنو تشتهي؟ كباب، بيتزا، دولمة…',
             prefixIcon: Icon(Icons.search, color: kDarkGold),
