@@ -289,3 +289,23 @@ extension FirebaseServiceMore on FirebaseService {
     } catch (_) { return []; }
   }
 }
+
+// --- صلاحية المطعم (الأدمن) ---
+extension FirebaseServiceValidity on FirebaseService {
+  static Future<bool> setRestaurantValidity(String restaurantId, DateTime validUntil) async {
+    if (!FirebaseService.ready || FirebaseService.currentUser == null) return false;
+    try {
+      await FirebaseFirestore.instance.collection('restaurants').doc(restaurantId)
+          .update({'validUntil': Timestamp.fromDate(validUntil)});
+      return true;
+    } catch (_) { return false; }
+  }
+
+  static Future<bool> deleteRestaurant(String restaurantId) async {
+    if (!FirebaseService.ready || FirebaseService.currentUser == null) return false;
+    try {
+      await FirebaseFirestore.instance.collection('restaurants').doc(restaurantId).delete();
+      return true;
+    } catch (_) { return false; }
+  }
+}

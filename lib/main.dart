@@ -26,13 +26,13 @@ Future<void> main() async {
 // ثيم صباحي وليلي، والذهبي يلمع بالاثنين
 final ValueNotifier<ThemeMode> appThemeMode = ValueNotifier(ThemeMode.dark);
 bool get _dark => appThemeMode.value == ThemeMode.dark;
-Color get kDarkGold => _dark ? const Color(0xFFE8C766) : const Color(0xFF8A6D1F);
+Color get kDarkGold => _dark ? const Color(0xFFE8C766) : const Color(0xFF6E5510);
 const Color kGold = Color(0xFFD4AF37);
 Color get kLightGold => _dark ? const Color(0xFF2A2410) : const Color(0xFFF7EBC8);
-Color get kInk => _dark ? const Color(0xFFF5EFE0) : const Color(0xFF1A1608);
+Color get kInk => _dark ? const Color(0xFFF5EFE0) : const Color(0xFF111111);
 Color get kCard => _dark ? const Color(0xFF1E1E1E) : Colors.white;
-Color get kBg => _dark ? const Color(0xFF0D0D0D) : const Color(0xFFFFFBF0);
-Color get kMuted => _dark ? const Color(0xFFCFC7B0) : const Color(0xFF6B6250);
+Color get kBg => _dark ? const Color(0xFF0D0D0D) : const Color(0xFFFFFDF7);
+Color get kMuted => _dark ? const Color(0xFFCFC7B0) : const Color(0xFF3F382A);
 const LinearGradient kShinyGold = LinearGradient(
   colors: [Color(0xFF8A6D1F), Color(0xFFD4AF37), Color(0xFFFFE9A8), Color(0xFFD4AF37), Color(0xFF8A6D1F)],
   begin: Alignment.topRight, end: Alignment.bottomLeft,
@@ -84,14 +84,14 @@ class WainNrouhApp extends StatelessWidget {
         ),
         chipTheme: ChipThemeData(
           backgroundColor: kCard,
-          selectedColor: kLightGold,
+          selectedColor: kGold,
           side: BorderSide(color: kGold),
           labelStyle: TextStyle(color: kInk),
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: kCard,
-          hintStyle: const TextStyle(color: Color(0xFF9A927C)),
+          hintStyle: TextStyle(color: _dark ? const Color(0xFF9A927C) : const Color(0xFF5A5240)),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
             borderSide: BorderSide(color: kGold),
@@ -140,6 +140,7 @@ class Restaurant {
     this.lat,
     this.lng,
     this.photoUrl,
+    this.validUntil,
   });
 
   final String id;
@@ -158,14 +159,16 @@ class Restaurant {
   final double? lat;
   final double? lng;
   final String? photoUrl;
+  final DateTime? validUntil; // مدى الصلاحية يحدده الأدمن
+  bool get isExpired => validUntil != null && DateTime.now().isAfter(validUntil!);
 
-  Restaurant copyWith({bool? featured}) => Restaurant(
+  Restaurant copyWith({bool? featured, DateTime? validUntil}) => Restaurant(
         id: id, name: name, cuisine: cuisine, area: area,
         description: description, priceLevel: priceLevel,
         hasDelivery: hasDelivery, familyFriendly: familyFriendly,
         hours: hours, phone: phone, menu: menu, tags: tags,
         featured: featured ?? this.featured,
-        lat: lat, lng: lng, photoUrl: photoUrl,
+        lat: lat, lng: lng, photoUrl: photoUrl, validUntil: validUntil ?? this.validUntil,
       );
 }
 
@@ -465,8 +468,8 @@ class DemoBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: kGold),
       ),
-      child: Text('مثال للعرض',
-          style: TextStyle(fontSize: 11, color: kDarkGold)),
+      child: const Text('مثال للعرض',
+          style: TextStyle(fontSize: 11, color: Colors.black, fontWeight: FontWeight.w600)),
     );
   }
 }
@@ -710,7 +713,7 @@ class _BigCard extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                     color: Colors.black)),
             Text(subtitle,
-                style: TextStyle(color: kMuted)),
+                style: const TextStyle(color: Colors.black)),
           ],
         ),
       ),
@@ -743,7 +746,7 @@ class _RestaurantsPageState extends State<RestaurantsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final results = ([...allRestaurants]..sort((a,b){ final f=(b.featured?1:0).compareTo(a.featured?1:0); if(f!=0) return f; final da=distanceKm(a)??1e9; final db=distanceKm(b)??1e9; return da.compareTo(db); })).where((r) {
+    final results = ([...allRestaurants.where((r) => !r.isExpired)]..sort((a,b){ final f=(b.featured?1:0).compareTo(a.featured?1:0); if(f!=0) return f; final da=distanceKm(a)??1e9; final db=distanceKm(b)??1e9; return da.compareTo(db); })).where((r) {
       final matchesFilter = _filter == 'الكل' ||
           r.cuisine == _filter ||
           r.tags.contains(_filter);
@@ -777,7 +780,10 @@ class _RestaurantsPageState extends State<RestaurantsPage> {
           children: [
             for (final f in _filters)
               ChoiceChip(
-                label: Text(f),
+                label: Text(f,
+                    style: TextStyle(
+                        color: _filter == f ? Colors.black : kInk,
+                        fontWeight: _filter == f ? FontWeight.bold : FontWeight.normal)),
                 selected: _filter == f,
                 onSelected: (_) => setState(() => _filter = f),
               ),
@@ -842,8 +848,8 @@ class RestaurantCard extends StatelessWidget {
             ),
             if (r.featured)
               Chip(
-                label: const Text('إعلان مميز', style: TextStyle(fontSize: 11)),
-                avatar: Icon(Icons.star, size: 14, color: kDarkGold),
+                label: const Text('إعلان مميز', style: TextStyle(fontSize: 11, color: Colors.black, fontWeight: FontWeight.w600)),
+                avatar: const Icon(Icons.star, size: 14, color: Colors.black),
                 backgroundColor: kLightGold,
                 side: BorderSide(color: kGold),
                 visualDensity: VisualDensity.compact,
@@ -1015,9 +1021,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
           Wrap(spacing: 10, runSpacing: 10, children: [
             if (r.lat != null && r.lng != null)
               OutlinedButton.icon(
-                onPressed: () => launchUrl(Uri.parse(
-                    'https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}'),
-                    mode: LaunchMode.externalApplication),
+                onPressed: () => showDirectionsChooser(context, r.lat!, r.lng!, r.name),
                 icon: const Icon(Icons.directions_outlined),
                 label: const Text('الاتجاهات'),
                 style: OutlinedButton.styleFrom(foregroundColor: kDarkGold, side: BorderSide(color: kGold)),
@@ -1839,6 +1843,37 @@ class _AdminPageState extends State<AdminPage> {
               allRestaurants[i] = r.copyWith(featured: v);
             }),
           ),
+        _section('صلاحية المطاعم', Icons.event_available_outlined),
+        const Text('الأدمن يحدد مدى صلاحية كل مطعم. عند الانتهاء يختفي من العرض العام وتبقى بياناته محفوظة، وما تنمسح إلا إذا الأدمن مسحها بنفسه.'),
+        const SizedBox(height: 8),
+        for (final r in allRestaurants)
+          Card(child: ListTile(
+            title: Text(r.name),
+            subtitle: Text(r.validUntil == null
+                ? 'الصلاحية: غير محددة'
+                : 'الصلاحية حتى: ${r.validUntil!.year}-${r.validUntil!.month.toString().padLeft(2, '0')}-${r.validUntil!.day.toString().padLeft(2, '0')}${r.isExpired ? ' — منتهية (البيانات محفوظة)' : ''}'),
+            trailing: PopupMenuButton<String>(
+              tooltip: 'تحديد الصلاحية',
+              onSelected: (v) => setState(() {
+                final i = allRestaurants.indexOf(r);
+                if (v == 'delete') {
+                  allRestaurants.removeAt(i);
+                } else {
+                  final months = int.parse(v);
+                  final base = (r.validUntil != null && !r.isExpired) ? r.validUntil! : DateTime.now();
+                  allRestaurants[i] = r.copyWith(
+                      validUntil: DateTime(base.year, base.month + months, base.day));
+                }
+              }),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: '1', child: Text('صلاحية شهر')),
+                PopupMenuItem(value: '3', child: Text('صلاحية ٣ أشهر')),
+                PopupMenuItem(value: '6', child: Text('صلاحية ٦ أشهر')),
+                PopupMenuItem(value: '12', child: Text('صلاحية سنة')),
+                PopupMenuItem(value: 'delete', child: Text('مسح البيانات نهائياً')),
+              ],
+            ),
+          )),
         _section('الأماكن التاريخية', Icons.account_balance_outlined),
         Text('عدد الأماكن التاريخية: ${allHistoricalPlaces.length} — تكدر تضيف مكاناً جديداً أو تعدّل الموجود من هنا، وينحفظ بقاعدة البيانات.'),
         const SizedBox(height: 10),
@@ -2027,13 +2062,7 @@ class HistoricalDetailPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: Image.network(place.imageUrl, height: 260, width: double.infinity, fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(
-                    height: 260, color: kLightGold,
-                    child: Icon(Icons.account_balance_outlined, size: 80, color: kDarkGold))),
-          ),
+          _HistoricalGallery(place: place),
           const SizedBox(height: 16),
           Text(place.name, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
@@ -2044,9 +2073,7 @@ class HistoricalDetailPage extends StatelessWidget {
           const SizedBox(height: 20),
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black),
-            onPressed: () => launchUrl(Uri.parse(
-                'https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}'),
-                mode: LaunchMode.externalApplication),
+            onPressed: () => showDirectionsChooser(context, place.lat, place.lng, place.name),
             icon: const Icon(Icons.directions_outlined),
             label: const Text('الاتجاهات إلى المكان'),
           ),
@@ -2241,4 +2268,114 @@ class _AdminHistoricalFormPageState extends State<AdminHistoricalFormPage> {
       ),
     );
   }
+}
+
+// ---------- معرض صور المكان التاريخي (٥ صور) ----------
+class _HistoricalGallery extends StatefulWidget {
+  const _HistoricalGallery({required this.place});
+  final HistoricalPlace place;
+  @override
+  State<_HistoricalGallery> createState() => _HistoricalGalleryState();
+}
+
+class _HistoricalGalleryState extends State<_HistoricalGallery> {
+  int _index = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final images = <String>{
+      widget.place.imageUrl,
+      ...widget.place.galleryUrls,
+    }.where((u) => u.isNotEmpty).take(5).toList();
+    if (images.isEmpty) images.add(widget.place.imageUrl);
+    return Column(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: SizedBox(
+            height: 260,
+            child: PageView.builder(
+              itemCount: images.length,
+              onPageChanged: (i) => setState(() => _index = i),
+              itemBuilder: (context, i) => Image.network(
+                images[i], height: 260, width: double.infinity, fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(
+                    height: 260, color: kLightGold,
+                    child: Icon(Icons.account_balance_outlined, size: 80, color: kDarkGold)),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < images.length; i++)
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: i == _index ? 22 : 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: i == _index ? kGold : kMuted.withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text('صورة ${_index + 1} من ${images.length} — اسحب لعرض باقي الصور',
+            style: TextStyle(color: kMuted, fontSize: 13)),
+      ],
+    );
+  }
+}
+
+// ---------- اختيار تطبيق الخرائط حسب الجهاز ----------
+Future<void> showDirectionsChooser(
+    BuildContext context, double lat, double lng, String name) async {
+  final options = <(String, IconData, String)>[
+    ('Waze (ويزو)', Icons.navigation_outlined,
+        'https://waze.com/ul?ll=$lat,$lng&navigate=yes'),
+    ('خرائط Google', Icons.map_outlined,
+        'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng'),
+    ('خرائط Apple', Icons.explore_outlined,
+        'https://maps.apple.com/?daddr=$lat,$lng&q=${Uri.encodeComponent(name)}'),
+    ('تطبيق الخرائط الافتراضي بالجهاز', Icons.place_outlined,
+        'geo:$lat,$lng?q=$lat,$lng(${Uri.encodeComponent(name)})'),
+  ];
+  await showModalBottomSheet<void>(
+    context: context,
+    builder: (sheetContext) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('الاتجاهات إلى $name',
+                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            Text('اختار تطبيق الخرائط الموجود بجهازك',
+                style: TextStyle(color: kMuted)),
+            const SizedBox(height: 12),
+            for (final (label, icon, url) in options)
+              ListTile(
+                leading: Icon(icon, color: kDarkGold),
+                title: Text(label),
+                trailing: const Icon(Icons.open_in_new, size: 18),
+                onTap: () async {
+                  Navigator.pop(sheetContext);
+                  final ok = await launchUrl(Uri.parse(url),
+                      mode: LaunchMode.externalApplication);
+                  if (!ok && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text('ما كدرنا نفتح $label، جرّب تطبيقاً ثانياً')));
+                  }
+                },
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
