@@ -2517,6 +2517,15 @@ class HistoricalPlacesPage extends StatefulWidget {
 }
 
 class _HistoricalPlacesPageState extends State<HistoricalPlacesPage> {
+  String _query = '';
+  String? _governorate;
+
+  String _region(HistoricalPlace h) => h.governorate.isNotEmpty
+      ? h.governorate : h.city;
+
+  String _normalize(String value) => value.trim().toLowerCase()
+      .replaceAll(RegExp('[أإآ]'), 'ا').replaceAll('ى', 'ي')
+      .replaceAll(RegExp('[\u064B-\u065F]'), '');
   @override
   void initState() {
     super.initState();
@@ -2533,6 +2542,7 @@ class _HistoricalPlacesPageState extends State<HistoricalPlacesPage> {
             era: (d['era'] as String?) ?? '',
             description: (d['description'] as String?) ?? '',
             imageUrl: (d['imageUrl'] as String?) ?? '',
+            galleryUrls: (d['galleryUrls'] is List) ? (d['galleryUrls'] as List).whereType<String>().toList() : const [],
             lat: (d['lat'] as num?)?.toDouble() ?? 33.3152,
             lng: (d['lng'] as num?)?.toDouble() ?? 44.3661,
           ));
@@ -2543,19 +2553,53 @@ class _HistoricalPlacesPageState extends State<HistoricalPlacesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final places = [...allHistoricalPlaces]..sort((a, b) {
+    final regions = allHistoricalPlaces.map(_region).where((r) => r.isNotEmpty).toSet().toList()..sort();
+    final query = _normalize(_query);
+    final places = allHistoricalPlaces.where((h) =>
+        (_governorate == null || _region(h) == _governorate) &&
+        _normalize('${h.name} ${h.city} ${h.category} ${h.era}').contains(query)).toList();
+    if (userLat != null && userLng != null) {
+      places.sort((a, b) {
         final da = (userLat == null) ? 1e9 : Geolocator.distanceBetween(userLat!, userLng!, a.lat, a.lng);
         final db = (userLat == null) ? 1e9 : Geolocator.distanceBetween(userLat!, userLng!, b.lat, b.lng);
         return da.compareTo(db);
       });
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('أماكن تاريخية عراقية')),
-      body: ListView.builder(
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Column(children: [
+            TextField(
+              decoration: const InputDecoration(labelText: 'ابحث عن معلم تاريخي',
+                  prefixIcon: Icon(Icons.search)),
+              onChanged: (v) => setState(() => _query = v),
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              initialValue: _governorate ?? '',
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'المحافظة'),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('جميع المحافظات')),
+                for (final region in regions)
+                  DropdownMenuItem(value: region, child: Text(region)),
+              ],
+              onChanged: (v) => setState(() => _governorate = v == '' ? null : v),
+            ),
+            const SizedBox(height: 8),
+            Text('${places.length} معلم تاريخي • تأكد من إمكانية الزيارة قبل الانطلاق'),
+          ]),
+        ),
+        Expanded(child: places.isEmpty
+            ? const Center(child: Text('ماكو أماكن تطابق البحث'))
+            : ListView.builder(
         padding: const EdgeInsets.all(16),
         itemCount: places.length,
         itemBuilder: (context, i) {
           final h = places[i];
-          final km = userLat == null
+          final km = userLat == null || userLng == null
               ? null
               : Geolocator.distanceBetween(userLat!, userLng!, h.lat, h.lng) / 1000;
           return Card(
@@ -2567,10 +2611,7 @@ class _HistoricalPlacesPageState extends State<HistoricalPlacesPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Image.network(h.imageUrl, height: 190, width: double.infinity, fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                          height: 190, color: kLightGold,
-                          child: Icon(Icons.account_balance_outlined, size: 64, color: kDarkGold))),
+                  HistoricalPhoto(place: h, imageUrl: h.imageUrl, height: 190, primary: true),
                   Padding(
                     padding: const EdgeInsets.all(14),
                     child: Column(
@@ -2582,6 +2623,11 @@ class _HistoricalPlacesPageState extends State<HistoricalPlacesPage> {
                             style: TextStyle(color: kDarkGold, fontWeight: FontWeight.w600)),
                         const SizedBox(height: 6),
                         Text(h.description, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        if (h.photoCredit.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text('${h.photoCredit} • ${h.photoLicense}',
+                            style: TextStyle(color: kMuted, fontSize: 11)),
+                        ],
                       ],
                     ),
                   ),
@@ -2590,8 +2636,40 @@ class _HistoricalPlacesPageState extends State<HistoricalPlacesPage> {
             ),
           );
         },
-      ),
+      )),
+      ]),
     );
+  }
+}
+
+class HistoricalPhoto extends StatelessWidget {
+  const HistoricalPhoto({super.key, required this.place, required this.imageUrl,
+    required this.height, this.primary = false});
+  final HistoricalPlace place;
+  final String imageUrl;
+  final double height;
+  final bool primary;
+  @override
+  Widget build(BuildContext context) {
+    Widget fallback() => SizedBox(
+      width: double.infinity, height: height,
+      child: ColoredBox(color: kLightGold, child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.image_not_supported_outlined, size: 44, color: kDarkGold),
+          const Text('تعذر تحميل صورة المكان', style: TextStyle(color: Colors.black87)),
+        ],
+      )),
+    );
+    Widget network() => imageUrl.trim().isEmpty ? fallback() : Image.network(
+      imageUrl, width: double.infinity, height: height, fit: BoxFit.cover,
+      semanticLabel: place.name, errorBuilder: (_, __, ___) => fallback());
+    if (primary && place.imageAsset != null) {
+      return Image.asset(place.imageAsset!, width: double.infinity, height: height,
+        fit: BoxFit.cover, semanticLabel: place.name,
+        errorBuilder: (_, __, ___) => network());
+    }
+    return network();
   }
 }
 
@@ -2614,6 +2692,25 @@ class HistoricalDetailPage extends StatelessWidget {
               style: TextStyle(color: kDarkGold, fontWeight: FontWeight.w600, fontSize: 16)),
           const SizedBox(height: 12),
           Text(place.description, style: const TextStyle(fontSize: 16, height: 1.7)),
+          const SizedBox(height: 12),
+          Text(place.visitNote.isNotEmpty ? place.visitNote :
+              'تأكد من أوقات الزيارة وإمكانية الوصول قبل الانطلاق. موقع الخريطة تقريبي.',
+              style: TextStyle(color: kMuted, height: 1.5)),
+          if (place.photoCredit.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('الصورة: ${place.photoCredit} • ${place.photoLicense}'),
+            if (place.photoDate.isNotEmpty) Text('تاريخ الصورة بحسب المصدر: ${place.photoDate}'),
+            const Text('تم تصغير الصورة لتناسب العرض.'),
+            Wrap(children: [
+              TextButton(onPressed: () => launchUrl(Uri.parse(place.photoSourceUrl),
+                  mode: LaunchMode.externalApplication), child: const Text('مصدر الصورة')),
+              TextButton(onPressed: () => launchUrl(Uri.parse(place.photoLicenseUrl),
+                  mode: LaunchMode.externalApplication), child: const Text('ترخيص الصورة')),
+              if (place.referenceUrl.isNotEmpty)
+                TextButton(onPressed: () => launchUrl(Uri.parse(place.referenceUrl),
+                    mode: LaunchMode.externalApplication), child: const Text('مرجع تاريخي')),
+            ]),
+          ],
           const SizedBox(height: 20),
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black),
@@ -2875,6 +2972,11 @@ class _HistoricalGalleryState extends State<_HistoricalGallery> {
       ...widget.place.galleryUrls,
     }.where((u) => u.isNotEmpty).take(5).toList();
     if (images.isEmpty) images.add(widget.place.imageUrl);
+    if (images.length == 1) {
+      return ClipRRect(borderRadius: BorderRadius.circular(20),
+        child: HistoricalPhoto(place: widget.place, imageUrl: images.first,
+          height: 260, primary: true));
+    }
     return Column(
       children: [
         ClipRRect(
@@ -2886,11 +2988,8 @@ class _HistoricalGalleryState extends State<_HistoricalGallery> {
             controller: PageController(initialPage: _index),
               itemCount: images.length,
               onPageChanged: (i) => setState(() => _index = i),
-              itemBuilder: (context, i) => Image.network(
-                images[i], height: 260, width: double.infinity, fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(
-                    height: 260, color: kLightGold,
-                    child: Icon(Icons.account_balance_outlined, size: 80, color: kDarkGold)),
+              itemBuilder: (context, i) => HistoricalPhoto(
+                place: widget.place, imageUrl: images[i], height: 260, primary: i == 0,
               ),
             ),
           ),
