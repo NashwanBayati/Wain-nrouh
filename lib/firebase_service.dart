@@ -349,14 +349,15 @@ extension FirebaseServiceExtras on FirebaseService {
     } catch (_) {}
   }
 
-  static Future<String?> uploadRestaurantPhoto(Uint8List bytes, String fileName) async {
+  static Future<String?> uploadRestaurantPhoto(Uint8List bytes, String fileName,
+      {String contentType = 'image/jpeg'}) async {
     final user = FirebaseService.currentUser;
     if (user == null || !(await FirebaseService._isPhoneSession(user) || await FirebaseService.isVerifiedAdmin())) return null;
     if (FirebaseService.currentUser?.uid != user.uid) return null;
     try {
       final ref = FirebaseStorage.instance
           .ref('restaurants/${user.uid}/$fileName');
-      await ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
+      await ref.putData(bytes, SettableMetadata(contentType: contentType));
       return await ref.getDownloadURL();
     } catch (_) { return null; }
   }
@@ -399,13 +400,25 @@ extension FirebaseServiceMore on FirebaseService {
     } catch (_) { return []; }
   }
 
-  static Future<bool> saveHistoricalPlace(Map<String, dynamic> data) async {
-    if (!await FirebaseService.isVerifiedAdmin()) return false;
+  static Future<bool> saveHistoricalPlace(String id, Map<String, dynamic> data) async {
+    final uid = FirebaseService.currentUser?.uid;
+    if (uid == null || !await FirebaseService.isVerifiedAdmin() ||
+        FirebaseService.currentUser?.uid != uid) return false;
     try {
-      await FirebaseFirestore.instance.collection('historicalPlaces').add({
-        ...data,
-        'createdBy': FirebaseService.currentUser!.uid,
-        'createdAt': FieldValue.serverTimestamp(),
+      final ref = FirebaseFirestore.instance.collection('historicalPlaces').doc(id);
+      // A retry or editing the same place updates the same document. The
+      // transaction is online-only and completes only after a server commit.
+      await FirebaseFirestore.instance.runTransaction((transaction) async {
+        final existing = await transaction.get(ref);
+        if (FirebaseService.currentUser?.uid != uid) {
+          throw StateError('Admin session changed');
+        }
+        transaction.set(ref, {
+          ...data,
+          if (!existing.exists) 'createdBy': uid,
+          if (!existing.exists) 'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
       });
       return true;
     } catch (_) { return false; }
