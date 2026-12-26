@@ -41,6 +41,18 @@ void main() {
         dailyOpeningStatus('24 ساعة', DateTime.utc(2026, 12, 25, 9)), isTrue);
   });
 
+  test('greeting and demo city follow Baghdad, not the device clock', () {
+    // 09:49 UTC = 12:49 Baghdad: afternoon, not evening.
+    expect(baghdadGreeting(DateTime.utc(2026, 12, 26, 9, 49)), 'أهلاً بيك 👋');
+    expect(baghdadGreeting(DateTime.utc(2026, 12, 26, 5)), 'صباح الخير ☀️');
+    expect(baghdadGreeting(DateTime.utc(2026, 12, 26, 16)), 'مساء الخير 🌙');
+    expect(demoRestaurants.every((r) => r.city == 'بغداد'), isTrue);
+    expect(
+        demoRestaurants.every(
+            (r) => matchesDiscoveryCity('بغداد', r.city ?? r.area)),
+        isTrue);
+  });
+
   test(
       'published restaurant parsing rejects unpublished and invalid coordinates',
       () {

@@ -212,7 +212,7 @@ const List<Restaurant> demoRestaurants = [
     id: 'r1', isDemo: true,
     name: 'مطعم المثال العراقي',
     cuisine: 'عراقي',
-    area: 'وسط المدينة (مثال)',
+    area: 'وسط المدينة (مثال)', city: 'بغداد',
     description: 'مثال للعرض: مشويات ودولمة وبرياني بأجواء عائلية.',
     priceLevel: 'متوسطة',
     hasDelivery: true,
@@ -238,7 +238,7 @@ const List<Restaurant> demoRestaurants = [
     id: 'r2', isDemo: true,
     name: 'مطعم المثال الشرقي',
     cuisine: 'شرقي',
-    area: 'الحي التجاري (مثال)',
+    area: 'الحي التجاري (مثال)', city: 'بغداد',
     description: 'مثال للعرض: مقبلات ومشاوي وحلويات شرقية.',
     priceLevel: 'متوسطة',
     hasDelivery: false,
@@ -264,7 +264,7 @@ const List<Restaurant> demoRestaurants = [
     id: 'r3', isDemo: true,
     name: 'كافيه المثال الذهبي',
     cuisine: 'كافيه',
-    area: 'قرب النهر (مثال)',
+    area: 'قرب النهر (مثال)', city: 'بغداد',
     description: 'مثال للعرض: قهوة وحلويات وقعدة هادئة.',
     priceLevel: 'مناسبة',
     hasDelivery: true,
@@ -289,7 +289,7 @@ const List<Restaurant> demoRestaurants = [
     id: 'r4', isDemo: true,
     name: 'مطعم مثال العائلة',
     cuisine: 'عالمي',
-    area: 'الحي السكني (مثال)',
+    area: 'الحي السكني (مثال)', city: 'بغداد',
     description: 'مثال للعرض: أطباق عالمية وخيارات للأطفال.',
     priceLevel: 'مناسبة',
     hasDelivery: true,
@@ -486,8 +486,11 @@ Future<bool> requestUserLocation() async {
 }
 
 class AdminMessage {
-  AdminMessage(this.from, this.phone, this.text, {this.read = false});
-  final String from; final String phone; final String text; bool read;
+  AdminMessage(this.from, this.phone, this.text,
+      {this.id, this.read = false, this.replyText = ''});
+  final String? id;
+  final String from; final String phone; final String text;
+  bool read; String replyText;
 }
 
 class RestaurantSubmission {
@@ -820,7 +823,7 @@ class HomePage extends StatelessWidget {
     return _ResponsiveList(children: [
       Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8, runSpacing: 4, children: [
-        Text(DateTime.now().toUtc().add(const Duration(hours: 3)).hour < 12 ? 'صباح الخير ☀️' : 'مساء الخير 🌙',
+        Text(baghdadGreeting(),
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: kInk)),
         Row(mainAxisSize: MainAxisSize.min, children: [
           const ThemeToggle(),
@@ -1060,7 +1063,7 @@ class _RestaurantCardState extends State<RestaurantCard> {
   Widget build(BuildContext context) {
     final r = widget.restaurant;
     final distance = distanceKm(r);
-    final open = r.isDemo ? null : restaurantOpenStatus(r);
+    final open = restaurantOpenStatus(r);
     final artwork = Container(height: 126, color: kLightGold, alignment: Alignment.center,
       child: Icon(Icons.restaurant_menu, color: kDarkGold, size: 40));
     final thumbnail = r.photoUrl != null && !r.isDemo ? Image.network(r.photoUrl!, height: 126, width: double.infinity,
@@ -1951,6 +1954,20 @@ class MessageAdminPage extends StatefulWidget {
 class _MessageAdminPageState extends State<MessageAdminPage> {
   bool _sending = false;
   final _text = TextEditingController();
+  List<Map<String, dynamic>> _mine = [];
+  bool _loadingMine = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMine();
+  }
+
+  Future<void> _loadMine() async {
+    final rows = await FirebaseServiceMessages.loadMyAdminMessages();
+    if (mounted) setState(() { _mine = rows; _loadingMine = false; });
+  }
+
   @override void dispose() { _text.dispose(); super.dispose(); }
   @override Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('مراسلة الإدارة')),
@@ -1963,7 +1980,7 @@ class _MessageAdminPageState extends State<MessageAdminPage> {
             Text('إنستغرام: ${subscriptionSettings.instagramUrl}'),
           const SizedBox(height: 16),
           TextField(controller: _text, maxLines: 5,
-              decoration: _field('رسالتج للإدارة')),
+              decoration: _field('رسالتك للإدارة')),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: _sending ? null : () async {
@@ -1977,13 +1994,48 @@ class _MessageAdminPageState extends State<MessageAdminPage> {
                 ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('تعذر إرسال الرسالة. تأكد من تسجيل الدخول والاتصال وحاول مرة ثانية.')));
                 return;
               }
-              adminMessages.insert(0, AdminMessage(widget.from, widget.phone, message));
-              _done(this.context, 'وصلت رسالتج للإدارة');
+              _text.clear();
+              ScaffoldMessenger.of(this.context).showSnackBar(
+                  const SnackBar(content: Text('وصلت رسالتك للإدارة، والرد يظهر هنا')));
+              await _loadMine();
             },
             icon: const Icon(Icons.send_outlined),
             label: const Text('إرسال'),
             style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 14)),
           ),
+          const SizedBox(height: 28),
+          const Text('رسائلك وردود الإدارة',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          if (_loadingMine)
+            const Center(child: CircularProgressIndicator())
+          else if (_mine.isEmpty)
+            const Text('بعد ما مراسل الإدارة. أي رد من الإدارة راح يظهر هنا.')
+          else
+            for (final m in _mine)
+              Card(child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Icon(Icons.mail_outline, color: kDarkGold, size: 18),
+                    const SizedBox(width: 6),
+                    const Text('رسالتك', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ]),
+                  const SizedBox(height: 4),
+                  Text('${m['text'] ?? ''}'),
+                  const SizedBox(height: 10),
+                  if ((m['replyText'] as String?)?.trim().isNotEmpty ?? false) ...[
+                    Row(children: [
+                      Icon(Icons.reply, color: kDarkGold, size: 18),
+                      const SizedBox(width: 6),
+                      const Text('رد الإدارة', style: TextStyle(fontWeight: FontWeight.bold)),
+                    ]),
+                    const SizedBox(height: 4),
+                    Text('${m['replyText']}'),
+                  ] else
+                    Text('بانتظار رد الإدارة…', style: TextStyle(color: kMuted)),
+                ]),
+              )),
         ]),
       );
 }
@@ -2269,12 +2321,63 @@ class _AdminPageState extends State<AdminPage> {
         ]),
       );
 
+  final Map<String, TextEditingController> _replyControllers = {};
+  final Set<String> _replying = {};
+  bool _messagesLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMessages();
+  }
+
+  Future<void> _loadMessages() async {
+    final rows = await FirebaseServiceMessages.loadAdminMessages();
+    if (!mounted) return;
+    setState(() {
+      _messagesLoaded = true;
+      if (rows.isNotEmpty) {
+        adminMessages
+          ..clear()
+          ..addAll(rows.map((r) => AdminMessage(
+                '${r['fromType'] ?? 'زائر'}',
+                '${r['phone'] ?? ''}',
+                '${r['text'] ?? ''}',
+                id: r['id'] as String?,
+                read: r['read'] == true,
+                replyText: '${r['replyText'] ?? ''}',
+              )));
+      }
+    });
+  }
+
+  Future<void> _sendReply(AdminMessage m) async {
+    final controller = _replyControllers[m.id];
+    final text = controller?.text.trim() ?? '';
+    if (m.id == null || text.isEmpty || _replying.contains(m.id)) return;
+    setState(() => _replying.add(m.id!));
+    final ok = await FirebaseServiceMessages.replyAdminMessage(m.id!, text);
+    if (!mounted) return;
+    setState(() {
+      _replying.remove(m.id);
+      if (ok) {
+        m.replyText = text;
+        m.read = true;
+        controller?.clear();
+      }
+    });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok
+        ? 'انرسل الرد، وراح يظهر عند صاحب الرسالة'
+        : 'تعذر إرسال الرد. تأكد من الاتصال وحاول مرة ثانية.')));
+  }
+
   late final Future<bool> _authorization = FirebaseService.isVerifiedAdmin();
   final String? _authorizedUid = FirebaseService.currentUser?.uid;
   late final Stream<User?> _adminAuthChanges = FirebaseService.authChanges;
   
   @override
   void dispose() {
+    for (final c in _replyControllers.values) c.dispose();
     _freeMonths.dispose();
     _price.dispose();
     _fb.dispose();
@@ -2334,17 +2437,59 @@ class _AdminPageState extends State<AdminPage> {
           Chip(label: Text('مطاعم منشورة: ${allRestaurants.length}')),
         ]),
         _section('الرسائل الواصلة', Icons.mail_outline),
-        if (adminMessages.isEmpty) const Text('ماكو رسائل.'),
+        if (!_messagesLoaded) const Center(child: CircularProgressIndicator()),
+        if (_messagesLoaded && adminMessages.isEmpty) const Text('ماكو رسائل.'),
         for (final m in adminMessages)
-          Card(child: ListTile(
-            leading: Icon(m.read ? Icons.mail_outline : Icons.mark_email_unread_outlined, color: kDarkGold),
-            title: Text('${m.from} • ${m.phone}'),
-            subtitle: Text(m.text),
-            trailing: m.read ? null : IconButton(
-              icon: const Icon(Icons.done_all),
-              tooltip: 'تعليم كمقروءة',
-              onPressed: () => setState(() => m.read = true),
-            ),
+          Card(child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(m.read ? Icons.mail_outline : Icons.mark_email_unread_outlined, color: kDarkGold),
+                const SizedBox(width: 8),
+                Expanded(child: Text('${m.from} • ${m.phone}',
+                    style: const TextStyle(fontWeight: FontWeight.bold))),
+                if (!m.read)
+                  IconButton(
+                    icon: const Icon(Icons.done_all),
+                    tooltip: 'تعليم كمقروءة',
+                    onPressed: () async {
+                      if (m.id != null) {
+                        await FirebaseServiceMessages.markAdminMessageRead(m.id!);
+                      }
+                      if (mounted) setState(() => m.read = true);
+                    },
+                  ),
+              ]),
+              const SizedBox(height: 4),
+              Text(m.text),
+              if (m.replyText.trim().isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Row(children: [
+                  Icon(Icons.reply, color: kDarkGold, size: 18),
+                  const SizedBox(width: 6),
+                  const Text('ردك', style: TextStyle(fontWeight: FontWeight.bold)),
+                ]),
+                const SizedBox(height: 4),
+                Text(m.replyText),
+              ],
+              if (m.id != null) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _replyControllers.putIfAbsent(m.id!, TextEditingController.new),
+                  maxLines: 3,
+                  decoration: _field(m.replyText.trim().isEmpty
+                      ? 'اكتب الرد هنا، ويوصل لصاحب الرسالة داخل التطبيق'
+                      : 'رد جديد يبدّل الرد السابق'),
+                ),
+                const SizedBox(height: 8),
+                FilledButton.icon(
+                  onPressed: _replying.contains(m.id) ? null : () => _sendReply(m),
+                  icon: const Icon(Icons.send_outlined),
+                  label: Text(_replying.contains(m.id) ? 'جاري الإرسال…' : 'إرسال الرد'),
+                  style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black),
+                ),
+              ],
+            ]),
           )),
         _section('طلبات إضافة المطاعم', Icons.storefront_outlined),
         if (restaurantSubmissions.isEmpty) const Text('ماكو طلبات نشر بعد.'),
@@ -2453,7 +2598,7 @@ class _AdminPageState extends State<AdminPage> {
           style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 14)),
         ),
         const SizedBox(height: 12),
-        const Text('ملاحظة: هاي اللوحة تجريبية محلياً حالياً؛ من نربط قاعدة بيانات وخدمة رسائل حقيقية، الرسائل والطلبات والاشتراكات تنحفظ وتوصلك من كل المستخدمين.',
+        const Text('الرسائل الواصلة تنقرأ من قاعدة البيانات، وردك عليها يظهر عند صاحب الرسالة بصفحة مراسلة الإدارة.',
             style: TextStyle(height: 1.6)),
       ]),
     );
@@ -3146,7 +3291,7 @@ class _DishesPageState extends State<DishesPage> {
     final results = allRestaurants.where((r) {
       if (!_matchesRestaurant(r, q, widget.city)) return false;
       if (_maxKm != null && (distanceKm(r) == null || distanceKm(r)! > _maxKm!)) return false;
-      if (_openNow && (r.isDemo || !isOpenNow(r))) return false;
+      if (_openNow && !isOpenNow(r)) return false;
       if (_family && !r.familyFriendly) return false;
       if (_groups && !r.groupsFriendly) return false;
       if (_parking && !r.hasParking) return false;

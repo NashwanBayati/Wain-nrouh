@@ -80,7 +80,10 @@ service cloud.firestore {
     }
     match /adminMessages/{id} {
       allow create: if verifiedPhone() && request.resource.data.fromUid == request.auth.uid;
-      allow read, update, delete: if isAdmin();
+      // Sender reads own messages (incl. admin replyText); only admin replies.
+      allow read: if isAdmin() ||
+        (verifiedPhone() && resource.data.fromUid == request.auth.uid);
+      allow update, delete: if isAdmin();
     }
     match /adRequests/{id} {
       allow create: if isOwner() && request.resource.data.ownerUid == request.auth.uid

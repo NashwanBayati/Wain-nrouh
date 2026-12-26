@@ -440,6 +440,59 @@ extension FirebaseServiceValidity on FirebaseService {
   }
 }
 
+// --- رسائل الإدارة والرد عليها ---
+extension FirebaseServiceMessages on FirebaseService {
+  /// Admin inbox: real user messages from Firestore, newest first.
+  static Future<List<Map<String, dynamic>>> loadAdminMessages() async {
+    if (!await FirebaseService.isVerifiedAdmin()) return [];
+    try {
+      final snap = await FirebaseFirestore.instance.collection('adminMessages')
+          .orderBy('createdAt', descending: true).limit(100).get();
+      return snap.docs.map((d) => {...d.data(), 'id': d.id}).toList();
+    } catch (_) { return []; }
+  }
+
+  /// Admin reply stored on the message itself, so the sender sees it in-app.
+  static Future<bool> replyAdminMessage(String id, String text) async {
+    if (!await FirebaseService.isVerifiedAdmin() || id.isEmpty || text.trim().isEmpty) return false;
+    try {
+      await FirebaseFirestore.instance.collection('adminMessages').doc(id).update({
+        'replyText': text.trim(),
+        'replyAt': FieldValue.serverTimestamp(),
+        'read': true,
+      });
+      return true;
+    } catch (_) { return false; }
+  }
+
+  static Future<bool> markAdminMessageRead(String id) async {
+    if (!await FirebaseService.isVerifiedAdmin() || id.isEmpty) return false;
+    try {
+      await FirebaseFirestore.instance.collection('adminMessages').doc(id)
+          .update({'read': true});
+      return true;
+    } catch (_) { return false; }
+  }
+
+  /// The signed-in user's own messages with any admin replies.
+  /// Sorted client-side to avoid needing a composite Firestore index.
+  static Future<List<Map<String, dynamic>>> loadMyAdminMessages() async {
+    final user = FirebaseService.verifiedUser;
+    if (user == null) return [];
+    try {
+      final snap = await FirebaseFirestore.instance.collection('adminMessages')
+          .where('fromUid', isEqualTo: user.uid).limit(50).get();
+      final rows = snap.docs.map((d) => {...d.data(), 'id': d.id}).toList();
+      int millis(Map<String, dynamic> row) {
+        final value = row['createdAt'];
+        return value is Timestamp ? value.millisecondsSinceEpoch : 0;
+      }
+      rows.sort((a, b) => millis(b).compareTo(millis(a)));
+      return rows;
+    } catch (_) { return []; }
+  }
+}
+
 /// A Firebase-backed SMS confirmation, or an automatically verified native credential.
 class PhoneCodeSession {
   PhoneCodeSession(this.confirm, {this.requiresCode = true});

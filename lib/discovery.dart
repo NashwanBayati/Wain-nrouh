@@ -77,6 +77,18 @@ String asciiTimeDigits(String value) {
   return value;
 }
 
+/// Iraq time (Asia/Baghdad, UTC+3 year-round), independent of device zone.
+DateTime baghdadNow([DateTime? now]) =>
+    (now ?? DateTime.now()).toUtc().add(const Duration(hours: 3));
+
+/// Greeting by Baghdad time of day, not the device clock.
+String baghdadGreeting([DateTime? now]) {
+  final hour = baghdadNow(now).hour;
+  if (hour < 12) return 'صباح الخير ☀️';
+  if (hour < 18) return 'أهلاً بيك 👋';
+  return 'مساء الخير 🌙';
+}
+
 /// Returns null for missing or non-daily schedules instead of claiming a
 /// business is open. Baghdad operates at UTC+3. Supports midnight rollover.
 bool? dailyOpeningStatus(String hours, DateTime now) {
@@ -100,7 +112,7 @@ bool? dailyOpeningStatus(String hours, DateTime now) {
   final start = startHour * 60 + startMinute;
   final end = endHour * 60 + endMinute;
   if (start == end) return null;
-  final baghdad = now.toUtc().add(const Duration(hours: 3));
+  final baghdad = baghdadNow(now);
   final current = baghdad.hour * 60 + baghdad.minute;
   return start < end
       ? current >= start && current < end
