@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show Random;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' show User;
@@ -2422,8 +2424,11 @@ class _AdminPageState extends State<AdminPage> {
         Text('عدد الأماكن التاريخية: ${allHistoricalPlaces.length} — تكدر تضيف مكاناً جديداً أو تعدّل الموجود من هنا، وينحفظ بقاعدة البيانات.'),
         const SizedBox(height: 10),
         FilledButton.icon(
-          onPressed: () => Navigator.push(context,
-              MaterialPageRoute(builder: (_) => const AdminHistoricalFormPage())),
+          onPressed: () async {
+            await Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const AdminHistoricalFormPage()));
+            if (mounted) setState(() {});
+          },
           icon: const Icon(Icons.add_location_alt_outlined),
           label: const Text('إضافة / تعديل مكان تاريخي'),
           style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black),
@@ -2510,6 +2515,53 @@ class _RatingStarsState extends State<_RatingStars> {
 // ---------- الأماكن التاريخية ----------
 final List<HistoricalPlace> allHistoricalPlaces = List.of(demoHistoricalPlaces);
 
+/// Firebase documents override the matching curated entry, not create a duplicate.
+/// Bundled photos and their credits are retained only for an unchanged URL.
+void mergeHistoricalPlace(Map<String, dynamic> data) {
+  final id = data['id'];
+  final name = data['name'];
+  final city = data['city'];
+  final imageUrl = data['imageUrl'];
+  final lat = data['lat'] is num ? (data['lat'] as num).toDouble() : null;
+  final lng = data['lng'] is num ? (data['lng'] as num).toDouble() : null;
+  if (id is! String || id.isEmpty || name is! String || name.trim().isEmpty ||
+      city is! String || city.trim().isEmpty || imageUrl is! String ||
+      lat == null || lng == null || !lat.isFinite || !lng.isFinite ||
+      lat.abs() > 90 || lng.abs() > 180) return;
+  HistoricalPlace? curated;
+  for (final p in demoHistoricalPlaces) {
+    if (p.id == id) { curated = p; break; }
+  }
+  final samePhoto = curated != null && imageUrl == curated.imageUrl;
+  final sameCity = curated != null && city == curated.city;
+  final place = HistoricalPlace(
+    id: id, name: name, city: city,
+    era: (data['era'] as String?) ?? '',
+    description: (data['description'] as String?) ?? '',
+    imageUrl: imageUrl,
+    galleryUrls: (data['galleryUrls'] is List)
+        ? (data['galleryUrls'] as List).whereType<String>().toList() : const [],
+    lat: lat, lng: lng,
+    governorate: sameCity ? curated!.governorate : city,
+    category: curated?.category ?? '',
+    imageAsset: samePhoto ? curated!.imageAsset : null,
+    photoCredit: samePhoto ? curated!.photoCredit : '',
+    photoLicense: samePhoto ? curated!.photoLicense : '',
+    photoLicenseUrl: samePhoto ? curated!.photoLicenseUrl : '',
+    photoSourceUrl: samePhoto ? curated!.photoSourceUrl : '',
+    photoDate: samePhoto ? curated!.photoDate : '',
+    referenceUrl: curated?.referenceUrl ?? '',
+    visitNote: curated?.visitNote ?? '',
+  );
+  final index = allHistoricalPlaces.indexWhere((p) => p.id == id);
+  if (index == -1) {
+    allHistoricalPlaces.add(place);
+  } else {
+    allHistoricalPlaces[index] = place;
+  }
+}
+
+
 class HistoricalPlacesPage extends StatefulWidget {
   const HistoricalPlacesPage({super.key});
   @override
@@ -2532,21 +2584,7 @@ class _HistoricalPlacesPageState extends State<HistoricalPlacesPage> {
     FirebaseServiceMore.loadHistoricalPlaces().then((rows) {
       if (!mounted || rows.isEmpty) return;
       setState(() {
-        for (final d in rows) {
-          final id = (d['id'] as String?) ?? '';
-          if (allHistoricalPlaces.any((h) => h.id == id)) continue;
-          allHistoricalPlaces.add(HistoricalPlace(
-            id: id,
-            name: (d['name'] as String?) ?? '',
-            city: (d['city'] as String?) ?? '',
-            era: (d['era'] as String?) ?? '',
-            description: (d['description'] as String?) ?? '',
-            imageUrl: (d['imageUrl'] as String?) ?? '',
-            galleryUrls: (d['galleryUrls'] is List) ? (d['galleryUrls'] as List).whereType<String>().toList() : const [],
-            lat: (d['lat'] as num?)?.toDouble() ?? 33.3152,
-            lng: (d['lng'] as num?)?.toDouble() ?? 44.3661,
-          ));
-        }
+        for (final d in rows) mergeHistoricalPlace(d);
       });
     });
   }
@@ -2840,7 +2878,15 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
 // ---------- إدارة الأماكن التاريخية (الأدمن) ----------
 class AdminHistoricalFormPage extends StatefulWidget {
-  const AdminHistoricalFormPage({super.key});
+  const AdminHistoricalFormPage({
+    super.key, this.pickPhoto, this.uploadPhoto, this.savePlace, this.loadPlaces,
+  });
+  // Injectable operations keep the real form testable without production writes.
+  final Future<XFile?> Function()? pickPhoto;
+  final Future<String?> Function(Uint8List, String, String)? uploadPhoto;
+  final Future<bool> Function(String, Map<String, dynamic>)? savePlace;
+  final Future<List<Map<String, dynamic>>> Function()? loadPlaces;
+
   @override
   State<AdminHistoricalFormPage> createState() => _AdminHistoricalFormPageState();
 }
@@ -2852,103 +2898,246 @@ class _AdminHistoricalFormPageState extends State<AdminHistoricalFormPage> {
   final _desc = TextEditingController();
   final _image = TextEditingController();
   final _gallery = TextEditingController();
+  final _lat = TextEditingController();
+  final _lng = TextEditingController();
+  final _scroll = ScrollController();
+  late String _draftId;
+  HistoricalPlace? _editing;
+  bool _uploading = false;
+  bool _saving = false;
+  bool _loading = true;
+  bool get _busy => _uploading || _saving;
+
+  @override
+  void initState() {
+    super.initState();
+    _draftId = _newId();
+    _loadPlaces();
+  }
+
+  String _newId() {
+    final random = Random.secure();
+    return 'h-${DateTime.now().microsecondsSinceEpoch}-${random.nextInt(1 << 30)}';
+  }
+
+  Future<void> _loadPlaces() async {
+    try {
+      final rows = await (widget.loadPlaces ?? FirebaseServiceMore.loadHistoricalPlaces)();
+      if (!mounted) return;
+      for (final row in rows) { mergeHistoricalPlace(row); }
+    } catch (_) {
+      if (mounted) _notice('تعذر تحميل الأماكن المحفوظة. جرّب إعادة فتح الصفحة.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _notice(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  bool _validLink(String value) {
+    final uri = Uri.tryParse(value);
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
+        uri.userInfo.isEmpty;
+  }
+
+  ({String mime, String extension})? _imageFormat(Uint8List bytes) {
+    if (bytes.length >= 3 && bytes[0] == 255 && bytes[1] == 216 && bytes[2] == 255) {
+      return (mime: 'image/jpeg', extension: 'jpg');
+    }
+    const png = [137, 80, 78, 71, 13, 10, 26, 10];
+    if (bytes.length >= png.length &&
+        List.generate(png.length, (i) => bytes[i] == png[i]).every((v) => v)) {
+      return (mime: 'image/png', extension: 'png');
+    }
+    if (bytes.length >= 12 && String.fromCharCodes(bytes.take(4)) == 'RIFF' &&
+        String.fromCharCodes(bytes.skip(8).take(4)) == 'WEBP') {
+      return (mime: 'image/webp', extension: 'webp');
+    }
+    return null;
+  }
+
+  Future<void> _upload() async {
+    if (_busy) return;
+    setState(() => _uploading = true);
+    try {
+      final picked = await (widget.pickPhoto ?? () => ImagePicker()
+          .pickImage(source: ImageSource.gallery, maxWidth: 1600))();
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      final format = _imageFormat(bytes);
+      if (format == null || bytes.length >= 5 * 1024 * 1024) {
+        _notice('اختار صورة JPG أو PNG أو WebP أصغر من ٥ ميغابايت.');
+        return;
+      }
+      final fileName = 'historical-${_newId()}.${format.extension}';
+      final url = await (widget.uploadPhoto ?? (data, name, mime) =>
+          FirebaseServiceExtras.uploadRestaurantPhoto(data, name, contentType: mime))
+          (bytes, fileName, format.mime);
+      if (!mounted) return;
+      if (url == null || !_validLink(url)) {
+        _notice('ما انرفعت الصورة. تحقق من الاتصال وتسجيل الدخول، أو الصق رابط صورة.');
+        return;
+      }
+      setState(() => _image.text = url);
+      _notice('انرفعت الصورة. كمّل البيانات واضغط حفظ المكان.');
+    } catch (_) {
+      _notice('تعذر فتح أو رفع الصورة. جرّب مرة ثانية.');
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  void _edit(HistoricalPlace place) {
+    if (_busy) return;
+    setState(() {
+      _editing = place;
+      _name.text = place.name; _city.text = place.city; _era.text = place.era;
+      _desc.text = place.description; _image.text = place.imageUrl;
+      _gallery.text = place.galleryUrls.join('\n');
+      _lat.text = place.lat.toString(); _lng.text = place.lng.toString();
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _newPlace() {
+    if (_busy) return;
+    setState(() {
+      _editing = null;
+      _draftId = _newId();
+      for (final field in [_name, _city, _era, _desc, _image, _gallery, _lat, _lng]) {
+        field.clear();
+      }
+    });
+  }
+
+  Future<void> _save() async {
+    if (_busy || _loading) return;
+    final name = _name.text.trim();
+    final city = _city.text.trim();
+    final image = _image.text.trim();
+    final gallery = _gallery.text.split('\n')
+        .map((e) => e.trim()).where((e) => e.isNotEmpty).toSet().toList();
+    final lat = double.tryParse(_lat.text.trim());
+    final lng = double.tryParse(_lng.text.trim());
+    if (name.isEmpty || city.isEmpty || _era.text.trim().isEmpty || _desc.text.trim().isEmpty) {
+      _notice('كمّل اسم المكان والمدينة والحقبة والمعلومات.');
+      return;
+    }
+    if (!_validLink(image) || gallery.length > 4 || gallery.any((url) => !_validLink(url))) {
+      _notice('أضف رابط صورة HTTPS صالحاً، وبحد أقصى ٤ صور إضافية.');
+      return;
+    }
+    if (lat == null || lng == null || !lat.isFinite || !lng.isFinite ||
+        lat.abs() > 90 || lng.abs() > 180) {
+      _notice('أدخل إحداثيات المكان الصحيحة حتى يظهر بالخريطة.');
+      return;
+    }
+    final id = _editing?.id ?? _draftId;
+    final data = <String, dynamic>{
+      'name': name, 'city': city, 'era': _era.text.trim(),
+      'description': _desc.text.trim(), 'imageUrl': image,
+      'galleryUrls': gallery, 'lat': lat, 'lng': lng,
+    };
+    setState(() => _saving = true);
+    var committed = false;
+    try {
+      final saved = await (widget.savePlace ?? FirebaseServiceMore.saveHistoricalPlace)(id, data);
+      if (!mounted) return;
+      if (!saved) {
+        _notice('ما انحفظ المكان بقاعدة البيانات. البيانات بعدها بالنموذج؛ جرّب مرة ثانية.');
+        return;
+      }
+      mergeHistoricalPlace({...data, 'id': id});
+      committed = true;
+      _notice('انحفظ المكان التاريخي بقاعدة البيانات.');
+      Navigator.of(context).pop(true);
+    } catch (_) {
+      _notice('تعذر حفظ المكان. البيانات بعدها بالنموذج؛ جرّب مرة ثانية.');
+    } finally {
+      if (mounted && !committed) setState(() => _saving = false);
+    }
+  }
 
   @override
   void dispose() {
-    _name.dispose(); _city.dispose(); _era.dispose(); _desc.dispose(); _image.dispose(); _gallery.dispose();
+    for (final field in [_name, _city, _era, _desc, _image, _gallery, _lat, _lng]) {
+      field.dispose();
+    }
+    _scroll.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('إضافة مكان تاريخي')),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          TextField(controller: _name, decoration: _field('اسم المكان')),
-          const SizedBox(height: 12),
-          TextField(controller: _city, decoration: _field('المدينة / المحافظة')),
-          const SizedBox(height: 12),
-          TextField(controller: _era, decoration: _field('الحقبة التاريخية', hint: 'مثال: العهد العباسي')),
-          const SizedBox(height: 12),
-          TextField(controller: _desc, maxLines: 4, decoration: _field('معلومات عن المكان')),
-          const SizedBox(height: 12),
-          TextField(controller: _image, decoration: _field('رابط صورة المكان')),
-          const SizedBox(height: 12),
-          TextField(controller: _gallery, maxLines: 5,
-              decoration: _field('روابط صور إضافية (حتى ٥، كل رابط بسطر)')),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: () async {
-              final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600);
-              if (picked == null) return;
-              final bytes = await picked.readAsBytes();
-              final url = await FirebaseServiceExtras.uploadRestaurantPhoto(
-                  bytes, 'historical-${DateTime.now().millisecondsSinceEpoch}.jpg');
-              if (!mounted) return;
-              if (url != null) {
-                setState(() => _image.text = url);
-                _done(context, 'انرفعت صورتك وانحفظت');
-              } else {
-                _done(context, 'رفع الصور من الجهاز يحتاج تفعيل Firebase Storage، أو الصق رابط صورة');
-              }
-            },
-            icon: const Icon(Icons.photo_library_outlined),
-            label: const Text('إضافة صورة من عندك'),
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black,
-                padding: const EdgeInsets.symmetric(vertical: 14)),
-            onPressed: () async {
-              if (_name.text.trim().isEmpty) {
-                _done(context, 'دخّل اسم المكان أولاً');
-                return;
-              }
-              final place = HistoricalPlace(
-                id: 'h${DateTime.now().millisecondsSinceEpoch}',
-                name: _name.text.trim(),
-                city: _city.text.trim(),
-                era: _era.text.trim(),
-                description: _desc.text.trim(),
-                imageUrl: _image.text.trim(),
-                galleryUrls: _gallery.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).take(5).toList(),
-                lat: userLat ?? 33.3152,
-                lng: userLng ?? 44.3661,
-              );
-              allHistoricalPlaces.add(place);
-              final saved = await FirebaseServiceMore.saveHistoricalPlace({
-                'name': place.name, 'city': place.city, 'era': place.era,
-                'description': place.description, 'imageUrl': place.imageUrl, 'galleryUrls': place.galleryUrls,
-                'lat': place.lat, 'lng': place.lng,
-              });
-              if (!context.mounted) return;
-              _done(context, saved
-                  ? 'انضاف المكان التاريخي وانحفظ بقاعدة البيانات'
-                  : 'انضاف المكان محلياً؛ الحفظ بقاعدة البيانات يحتاج حساب أدمن مسجل');
-              Navigator.pop(context);
-            },
-            icon: const Icon(Icons.save_outlined),
-            label: const Text('حفظ المكان التاريخي'),
-          ),
-          const SizedBox(height: 20),
-          const Text('الأماكن الحالية', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          for (final h in allHistoricalPlaces)
-            ListTile(
-              leading: Icon(Icons.account_balance_outlined, color: kDarkGold),
-              title: Text(h.name),
-              subtitle: Text('${h.city} • ${h.era}'),
-              trailing: IconButton(
-                icon: const Icon(Icons.edit_outlined),
-                tooltip: 'تعديل',
-                onPressed: () => setState(() {
-                  _name.text = h.name; _city.text = h.city; _era.text = h.era;
-                  _desc.text = h.description; _image.text = h.imageUrl; _gallery.text = h.galleryUrls.join('\n');
-                }),
-              ),
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        appBar: AppBar(title: Text(_editing == null ? 'إضافة مكان تاريخي' : 'تعديل مكان تاريخي')),
+        body: ListView(
+          controller: _scroll,
+          padding: const EdgeInsets.all(20),
+          children: [
+            if (_editing != null)
+              TextButton.icon(onPressed: _busy ? null : _newPlace,
+                  icon: const Icon(Icons.add), label: const Text('إضافة مكان جديد')),
+            TextField(key: const Key('historical-name'), controller: _name, enabled: !_busy, decoration: _field('اسم المكان')),
+            const SizedBox(height: 12),
+            TextField(key: const Key('historical-city'), controller: _city, enabled: !_busy, decoration: _field('المدينة / المحافظة')),
+            const SizedBox(height: 12),
+            TextField(key: const Key('historical-era'), controller: _era, enabled: !_busy, decoration: _field('الحقبة التاريخية', hint: 'مثال: العهد العباسي')),
+            const SizedBox(height: 12),
+            TextField(key: const Key('historical-desc'), controller: _desc, enabled: !_busy, maxLines: 4, decoration: _field('معلومات عن المكان')),
+            const SizedBox(height: 12),
+            TextField(key: const Key('historical-image'), controller: _image, enabled: !_busy, decoration: _field('رابط صورة المكان')),
+            const SizedBox(height: 12),
+            TextField(key: const Key('historical-gallery'), controller: _gallery, enabled: !_busy, maxLines: 4,
+                decoration: _field('روابط صور إضافية (حتى ٤، كل رابط بسطر)')),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              key: const Key('historical-upload'),
+              onPressed: _busy ? null : _upload,
+              icon: const Icon(Icons.photo_library_outlined),
+              label: Text(_uploading ? 'جاري رفع الصورة…' : 'إضافة صورة من عندك'),
             ),
-        ],
+            const SizedBox(height: 12),
+            TextField(key: const Key('historical-lat'), controller: _lat, enabled: !_busy,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                decoration: _field('خط العرض', hint: 'مثال: 33.3152')),
+            const SizedBox(height: 12),
+            TextField(key: const Key('historical-lng'), controller: _lng, enabled: !_busy,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                decoration: _field('خط الطول', hint: 'مثال: 44.3661')),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              key: const Key('historical-save'),
+              style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(vertical: 14)),
+              onPressed: _busy || _loading ? null : _save,
+              icon: const Icon(Icons.save_outlined),
+              label: Text(_saving ? 'جاري حفظ المكان…' : 'حفظ المكان التاريخي'),
+            ),
+            const SizedBox(height: 20),
+            const Text('الأماكن الحالية', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            if (_loading) const LinearProgressIndicator(),
+            for (final h in allHistoricalPlaces)
+              ListTile(
+                leading: Icon(Icons.account_balance_outlined, color: kDarkGold),
+                title: Text(h.name),
+                subtitle: Text('${h.city} • ${h.era}'),
+                trailing: IconButton(
+                  icon: const Icon(Icons.edit_outlined),
+                  tooltip: 'تعديل',
+                  onPressed: _busy || _loading ? null : () => _edit(h),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
