@@ -20,7 +20,7 @@ Future<void> openForm(WidgetTester tester, AdminHistoricalFormPage form) async {
   await tester.pumpWidget(MaterialApp(
     home: Builder(builder: (context) => Scaffold(
       body: Center(child: TextButton(
-        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute<bool>(
           builder: (_) => form,
         )),
         child: const Text('OPEN ADMIN FORM'),
@@ -30,6 +30,23 @@ Future<void> openForm(WidgetTester tester, AdminHistoricalFormPage form) async {
   await tester.tap(find.text('OPEN ADMIN FORM'));
   await tester.pumpAndSettle();
   expect(find.byType(AdminHistoricalFormPage), findsOneWidget);
+}
+
+Future<void> top(WidgetTester tester) async {
+  tester.widget<ListView>(find.byType(ListView)).controller!.jumpTo(0);
+  await tester.pumpAndSettle();
+}
+
+Future<void> show(WidgetTester tester, Finder target) async {
+  // ListView lazily disposes offscreen items; return to the start, then
+  // scroll until the requested control is actually visible.
+  await top(tester);
+  if (target.hitTestable().evaluate().isEmpty) {
+    await tester.scrollUntilVisible(target, 200,
+      scrollable: find.descendant(of: find.byType(ListView),
+          matching: find.byType(Scrollable)).first);
+    await tester.pumpAndSettle();
+  }
 }
 
 Future<void> fillDraft(WidgetTester tester) async {
@@ -42,11 +59,12 @@ Future<void> fillDraft(WidgetTester tester) async {
     'lat': '33.2',
     'lng': '44.2',
   }.entries) {
-    await tester.ensureVisible(field(entry.key));
+    await show(tester, field(entry.key));
     await tester.enterText(field(entry.key), entry.value);
   }
   await tester.testTextInput.receiveAction(TextInputAction.done);
   await tester.pumpAndSettle();
+  await top(tester);
 }
 
 Future<List<Map<String, dynamic>>> emptyPlaces() async => [];
@@ -78,15 +96,17 @@ void main() {
       },
     ));
     await fillDraft(tester);
-    await tester.ensureVisible(upload);
+    await show(tester, upload);
     await tester.tap(upload);
     await tester.pump();
     expect(tester.widget<OutlinedButton>(upload).onPressed, isNull);
+    await show(tester, save);
     expect(tester.widget<FilledButton>(save).onPressed, isNull);
     pending.complete('https://example.test/uploaded.jpg');
     await tester.pumpAndSettle();
     expect(calls, 1);
     expect(find.byType(AdminHistoricalFormPage), findsOneWidget);
+    await top(tester);
     expect(value(tester, 'image'), 'https://example.test/uploaded.jpg');
     expect(value(tester, 'name'), 'اسم تجريبي');
     expect(value(tester, 'city'), 'بغداد');
@@ -104,14 +124,17 @@ void main() {
       uploadPhoto: (_, __, ___) async { uploads++; return null; },
     ));
     await fillDraft(tester);
-    await tester.ensureVisible(upload);
+    await show(tester, upload);
     await tester.tap(upload);
     await tester.pumpAndSettle();
     expect(uploads, 0);
+    await top(tester);
     expect(value(tester, 'image'), 'https://example.test/old.jpg');
+    await show(tester, upload);
     await tester.tap(upload);
     await tester.pumpAndSettle();
     expect(uploads, 1);
+    await top(tester);
     expect(value(tester, 'image'), 'https://example.test/old.jpg');
     expect(value(tester, 'name'), 'اسم تجريبي');
     expect(find.byType(AdminHistoricalFormPage), findsOneWidget);
@@ -133,19 +156,21 @@ void main() {
       },
     ));
     final count = allHistoricalPlaces.length;
-    await tester.ensureVisible(save);
+    await show(tester, save);
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(calls, 0);
     expect(find.byType(AdminHistoricalFormPage), findsOneWidget);
     await fillDraft(tester);
-    await tester.ensureVisible(save);
+    await show(tester, save);
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(calls, 1);
     expect(allHistoricalPlaces.length, count);
+    await top(tester);
     expect(value(tester, 'name'), 'اسم تجريبي');
     expect(find.byType(AdminHistoricalFormPage), findsOneWidget);
+    await show(tester, save);
     await tester.tap(save);
     await tester.pump();
     expect(tester.widget<FilledButton>(save).onPressed, isNull);
