@@ -2,4 +2,4 @@
 storePassword=
 keyPassword=
 keyAlias=upload
-storeFile=../upload-keystore.p12
+storeFile=upload-keystore.p12

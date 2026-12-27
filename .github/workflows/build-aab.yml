@@ -1,9 +1,21 @@
 name: Build Wain Nrouh AAB
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'lib/**'
+      - 'pubspec.yaml'
+      - '.github/workflows/build-aab.yml'
+permissions:
+  contents: read
 jobs:
   build:
+    # Never expose signing credentials to a fork or an arbitrary PR.
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'nono/wain-play-release' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -13,8 +25,9 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.38.10'
           cache: true
-      - name: Launcher icons from embedded logo (binary icons not in repo)
+      - name: Launcher icons from embedded logo
         run: |
           python3 - <<'PYEOF'
           import re, base64, pathlib
@@ -27,25 +40,100 @@ jobs:
             mkdir -p android/app/src/main/res/mipmap-$1
             convert /tmp/logo.jpg -resize ${2}x${2}^ -gravity center -extent ${2}x${2} android/app/src/main/res/mipmap-$1/ic_launcher.png
           done
-      - name: Signing key from secrets
+      - name: Generate compatible Gradle wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/wain-wrapper"
+          touch "$RUNNER_TEMP/wain-wrapper/settings.gradle"
+          gradle -p "$RUNNER_TEMP/wain-wrapper" wrapper --gradle-version 8.14 --distribution-type all
+          cp "$RUNNER_TEMP/wain-wrapper/gradlew" android/
+          cp "$RUNNER_TEMP/wain-wrapper/gradle/wrapper/gradle-wrapper.jar" android/gradle/wrapper/
+          chmod +x android/gradlew
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-warnings --no-fatal-infos
+      - run: flutter test
+      - name: Configure existing upload signing if available
+        id: signing
         env:
           KEYSTORE_B64: ${{ secrets.WAIN_UPLOAD_KEYSTORE_B64 }}
           STORE_PASSWORD: ${{ secrets.WAIN_KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.WAIN_KEY_PASSWORD }}
         run: |
-          echo "$KEYSTORE_B64" | base64 -d > android/upload-keystore.p12
-          cat > android/key.properties <<KEYEOF
-          storePassword=$STORE_PASSWORD
-          keyPassword=$KEY_PASSWORD
-          keyAlias=upload
-          storeFile=upload-keystore.p12
-          KEYEOF
-      - name: Gradle wrapper (not in repo)
-        working-directory: android
-        run: gradle wrapper --gradle-version 8.4
-      - run: flutter pub get
-      - run: flutter build appbundle --release
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_B64" || -z "$STORE_PASSWORD" || -z "$KEY_PASSWORD" ]]; then
+            echo "mode=unsigned" >> "$GITHUB_OUTPUT"
+            echo "::warning::Upload signing credentials not fully configured; build will be unsigned, not Play-ready."
+            exit 0
+          fi
+          umask 077
+          python3 - <<'PY'
+          import base64, os, pathlib
+          pathlib.Path('android/upload-keystore.p12').write_bytes(base64.b64decode(os.environ['KEYSTORE_B64'], validate=True))
+          def prop(value):
+              return ''.join('\\u%04x' % ord(c) if 32 > ord(c) or ord(c) > 126 else ('\\'+c if c in '\\ =:# !' else c) for c in value)
+          pathlib.Path('android/key.properties').write_text('storePassword='+prop(os.environ['STORE_PASSWORD'])+'\nkeyPassword='+prop(os.environ['KEY_PASSWORD'])+'\nkeyAlias=upload\nstoreFile=upload-keystore.p12\n')
+          PY
+          echo "mode=signed" >> "$GITHUB_OUTPUT"
+      - name: Build app bundle (no store upload)
+        run: flutter build appbundle --release --no-pub
+      - name: Verify package, target SDK, signature, and native alignment
+        env:
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle=build/app/outputs/bundle/release/app-release.aab
+          test -s "$bundle"
+          curl --fail --location --retry 3 'https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar' -o /tmp/bundletool.jar
+          java -jar /tmp/bundletool.jar validate --bundle="$bundle"
+          java -jar /tmp/bundletool.jar dump manifest --bundle="$bundle" --module=base > /tmp/wain-manifest.xml
+          java -jar /tmp/bundletool.jar dump config --bundle="$bundle" > /tmp/wain-config.txt
+          grep -q 'PAGE_ALIGNMENT_16K' /tmp/wain-config.txt
+          python3 - "$bundle" <<'PY'
+          import sys, re, zipfile, subprocess, tempfile, os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          ns = '{http://schemas.android.com/apk/res/android}'
+          manifest = ET.parse('/tmp/wain-manifest.xml').getroot()
+          assert manifest.attrib['package'] == 'com.wainnrouh.app'
+          name, code = re.search(r'^version:\s*([^+]+)\+(\d+)', Path('pubspec.yaml').read_text(), re.M).groups()
+          assert manifest.attrib[ns+'versionName'] == name
+          assert manifest.attrib[ns+'versionCode'] == code
+          target = int(manifest.find('uses-sdk').attrib[ns+'targetSdkVersion'])
+          assert target >= 36
+          perms = {p.attrib.get(ns+'name') for p in manifest.findall('uses-permission')}
+          assert 'com.google.android.gms.permission.AD_ID' not in perms, 'Unexpected advertising identifier permission'
+          assert 'android.permission.ACCESS_BACKGROUND_LOCATION' not in perms
+          assert 'android.permission.READ_MEDIA_IMAGES' not in perms
+          assert 'android.permission.READ_MEDIA_VIDEO' not in perms
+          print(f'Package {manifest.attrib["package"]}; version {name} ({code}); target API {target}')
+          print('Manifest permission names:', sorted(perms))
+          with zipfile.ZipFile(sys.argv[1]) as z, tempfile.TemporaryDirectory() as work:
+              signatures = [n for n in z.namelist() if n.upper().startswith('META-INF/') and n.upper().endswith(('.RSA','.DSA','.EC'))]
+              assert bool(signatures) == (os.environ['SIGNING_MODE'] == 'signed'), 'Signing configuration did not match packaged AAB'
+              libs = [n for n in z.namelist() if re.search(r'/lib/(arm64-v8a|x86_64)/[^/]+\.so$', n)]
+              assert libs, 'No 64-bit libraries found'
+              for i, member in enumerate(libs):
+                  path = Path(work)/f'{i}.so'
+                  path.write_bytes(z.read(member))
+                  headers = subprocess.check_output(['readelf', '-lW', str(path)], text=True)
+                  align = [int(line.split()[-1], 16) for line in headers.splitlines() if line.strip().startswith('LOAD ')]
+                  assert align and min(align) >= 0x4000, f'16 KB ELF alignment failed: {member}'
+              print(f'16 KB ELF alignment verified for {len(libs)} 64-bit libraries')
+          PY
+          if [[ "$SIGNING_MODE" == signed ]]; then
+            jarsigner -verify "$bundle"
+            keytool -printcert -jarfile "$bundle" | grep -E 'SHA256:|SHA1:'
+          fi
+          sha256sum "$bundle"
       - uses: actions/upload-artifact@v4
         with:
-          name: wain-nrouh-aab
-          path: build/app/outputs/bundle/release/app-release.aab
+          name: wain-nrouh-aab-${{ steps.signing.outputs.mode }}
+          path: |
+            build/app/outputs/bundle/release/app-release.aab
+            pubspec.lock
+          if-no-files-found: error
+      - name: Remove signing material
+        if: always()
+        run: rm -f android/key.properties android/upload-keystore.p12

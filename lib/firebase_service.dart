@@ -230,6 +230,33 @@ class FirebaseService {
     }
   }
 
+  static Future<bool> requestAccountDeletion() async {
+    final user = verifiedUser;
+    if (user == null || !await _isPhoneSession(user)) return false;
+    try {
+      final ref = _db.collection('adminMessages').doc('account-deletion-${user.uid}');
+      final existing = await _db.collection('adminMessages').where('fromUid', isEqualTo: user.uid).where(FieldPath.documentId, isEqualTo: ref.id).limit(1).get(const GetOptions(source: Source.server));
+      if (verifiedUser?.uid != user.uid) return false;
+      if (existing.docs.any((doc) => doc.id == ref.id)) return true;
+      await ref.set({
+        'fromUid': user.uid,
+        'fromType': 'طلب حذف الحساب',
+        'phone': user.phoneNumber!,
+        'text': 'أطلب حذف حسابي والبيانات المرتبطة به. يرجى التحقق وإكمال الطلب.',
+        'read': false,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      return verifiedUser?.uid == user.uid;
+    } catch (_) { return false; }
+  }
+
+  static Future<bool> reportContent(String details) async {
+    final user = verifiedUser;
+    if (user == null || !await _isPhoneSession(user) || verifiedUser?.uid != user.uid) return false;
+    if (details.trim().isEmpty || details.length > 2000) return false;
+    return sendAdminMessage('بلاغ محتوى', user.phoneNumber!, details);
+  }
+
   static Future<bool> submitRestaurant(Map<String, dynamic> data) async {
     if (!ready || verifiedUser == null) return false;
     try {
@@ -287,6 +314,11 @@ class FirebaseService {
   }
 }
 
+class WainComment {
+  const WainComment(this.id, this.uid, this.text);
+  final String id, uid, text;
+}
+
 // --- إضافات: تعليقات، إعجاب، صور، موقع ---
 extension FirebaseServiceExtras on FirebaseService {
   static Future<bool> addComment(String restaurantId, String text) async {
@@ -303,14 +335,17 @@ extension FirebaseServiceExtras on FirebaseService {
     } catch (_) { return false; }
   }
 
-  static Future<List<String>> loadComments(String restaurantId) async {
+  static Future<List<WainComment>> loadComments(String restaurantId) async {
     if (!FirebaseService.ready) return [];
     try {
       final snap = await FirebaseFirestore.instance
           .collection('restaurants').doc(restaurantId)
           .collection('comments')
           .orderBy('createdAt', descending: true).limit(50).get();
-      return snap.docs.map((d) => (d.data()['text'] as String?) ?? '').where((t) => t.isNotEmpty).toList();
+      return snap.docs.map((d) => WainComment(d.id,
+          d.data()['uid'] is String ? d.data()['uid'] as String : '',
+          d.data()['text'] is String ? d.data()['text'] as String : ''))
+          .where((c) => c.text.isNotEmpty).toList();
     } catch (_) { return []; }
   }
 
