@@ -7,7 +7,7 @@ import {
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  collection, doc, documentId, getDoc, getDocs, limit, query, serverTimestamp, setDoc, updateDoc, where,
+  collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, updateDoc, where,
 } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
 
@@ -140,9 +140,9 @@ test('image writes are limited to verified phone users and registered Google adm
 
 test('account-deletion request is visible to the verified requester and admin only', async () => {
   const db = ordinary().firestore(), other = owner().firestore(), adminDb = admin().firestore();
-  const id = 'account-deletion-ordinary';
-  const ref = doc(db,'adminMessages',id);
-  const own = query(collection(db,'adminMessages'),where('fromUid','==','ordinary'),where(documentId(),'==',id),limit(1));
+  const ref = doc(collection(db,'adminMessages'));
+  const id = ref.id;
+  const own = query(collection(db,'adminMessages'),where('fromUid','==','ordinary'),where('fromType','==','طلب حذف الحساب'),limit(1));
   assert.equal((await assertSucceeds(getDocs(own))).size,0);
   await assertSucceeds(setDoc(ref,{fromUid:'ordinary',fromType:'طلب حذف الحساب',phone:'+9647000000000',text:'طلب تجريبي',read:false,createdAt:serverTimestamp()}));
   assert.equal((await assertSucceeds(getDocs(own))).size,1);

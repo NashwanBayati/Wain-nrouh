@@ -234,11 +234,15 @@ class FirebaseService {
     final user = verifiedUser;
     if (user == null || !await _isPhoneSession(user)) return false;
     try {
-      final ref = _db.collection('adminMessages').doc('account-deletion-${user.uid}');
-      final existing = await _db.collection('adminMessages').where('fromUid', isEqualTo: user.uid).where(FieldPath.documentId, isEqualTo: ref.id).limit(1).get(const GetOptions(source: Source.server));
+      final inbox = _db.collection('adminMessages');
+      final pending = await inbox.where('fromUid', isEqualTo: user.uid)
+          .where('fromType', isEqualTo: 'طلب حذف الحساب').limit(1)
+          .get(const GetOptions(source: Source.server));
       if (verifiedUser?.uid != user.uid) return false;
-      if (existing.docs.any((doc) => doc.id == ref.id)) return true;
-      await ref.set({
+      if (pending.docs.isNotEmpty) return true;
+      // Use a random document ID: a malicious client cannot reserve another
+      // account's predictable ID. Administration also deduplicates by UID.
+      await inbox.add({
         'fromUid': user.uid,
         'fromType': 'طلب حذف الحساب',
         'phone': user.phoneNumber!,
