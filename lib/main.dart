@@ -24,6 +24,7 @@ import 'release_safety.dart';
 
 part 'outing_planner.dart';
 part 'experience_photos.dart';
+part 'admin_management.dart';
 
 /// «وين نروح» — دليل مطاعم وأماكن وأمسيات.
 /// النسخة الأساسية: بيانات تجريبية موسومة بوضوح، تُستبدل لاحقًا ببيانات حقيقية
@@ -432,11 +433,14 @@ Restaurant? publishedRestaurant(Map<String, dynamic> data) {
 Future<void> refreshPublishedRestaurants() async {
   try {
     final rows = await FirebaseService.loadPublishedRestaurants().timeout(const Duration(seconds: 8));
-    final published = rows.map(publishedRestaurant).whereType<Restaurant>().toList();
-    if (published.isEmpty) return;
-    allRestaurants.removeWhere((r) => r.isDemo || published.any((p) => p.id == r.id));
-    allRestaurants.addAll(published);
+    replacePublishedRestaurants(rows);
   } catch (_) { /* The examples remain available offline, visibly labelled. */ }
+}
+
+void replacePublishedRestaurants(List<Map<String,dynamic>> rows) {
+  final published=rows.map(publishedRestaurant).whereType<Restaurant>().toList();
+  allRestaurants..clear()..addAll(published);
+  if(published.isEmpty) allRestaurants.addAll(demoRestaurants);
 }
 
 // Local Material icons are category illustrations, never restaurant photos.
@@ -527,9 +531,7 @@ class SubscriptionSettings {
 }
 
 final subscriptionSettings = SubscriptionSettings();
-final List<AdminMessage> adminMessages = [
-  AdminMessage('زائر (مثال)', '07xxxxxxxxx', 'مثال: عندي اقتراح لمطعم جديد.'),
-];
+
 final List<RestaurantSubmission> restaurantSubmissions = [];
 final List<AdRequest> adRequests = [];
 
@@ -566,6 +568,7 @@ class _HomeShellState extends State<HomeShell> {
   int _discoverySection = 0; // 0=discover, 1=food, 2=events
   String? _city;
   final _restaurantLoad = refreshPublishedRestaurants();
+  StreamSubscription<List<Map<String,dynamic>>>? _publishedSubscription;
   final Set<String> _favRestaurants = {};
   final Set<String> _favEvenings = {};
   final _guestFavoritesStore = GuestFavoritesStore();
@@ -581,6 +584,7 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     contentBlocks.addListener(_onBlockChanged);
+    _publishedSubscription=FirebaseService.publishedRestaurantChanges.listen((rows){if(mounted)setState(()=>replacePublishedRestaurants(rows));},onError:(_){/* Keep last confirmed catalogue when offline. */});
     _authSubscription = FirebaseService.authChanges.listen((_) => _loadFavorites());
     _profileSubscription = FirebaseService.profileChanges.listen((_) => _loadFavorites());
     _loadFavorites();
@@ -589,6 +593,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     contentBlocks.removeListener(_onBlockChanged);
+    _publishedSubscription?.cancel();
     _authSubscription?.cancel();
     _profileSubscription?.cancel();
     super.dispose();
@@ -1904,7 +1909,8 @@ class _AccountPageState extends State<AccountPage> {
         ),
         const SizedBox(height: 24),
         if (_signedInPhone != null) ...[
-          Card(
+          if (_accountType != 'الإدارة') const AccountBanStatus(),
+          if (_accountType == 'الإدارة') Card(
             child: ListTile(
               leading: Icon(Icons.verified_outlined, color: kDarkGold),
               title: const Text('حسابك مفعّل'),
@@ -2466,7 +2472,9 @@ class _AdminPageState extends State<AdminPage> {
 
   final Map<String, TextEditingController> _replyControllers = {};
   final Set<String> _replying = {};
-  bool _messagesLoaded = false;
+  bool _messagesLoaded = false, _messagesError=false;
+  final List<AdminMessage> adminMessages=[];
+  final GlobalKey<_AdminOverviewState> _overviewKey=GlobalKey<_AdminOverviewState>();
 
   @override
   void initState() {
@@ -2475,23 +2483,11 @@ class _AdminPageState extends State<AdminPage> {
   }
 
   Future<void> _loadMessages() async {
-    final rows = await FirebaseServiceMessages.loadAdminMessages();
-    if (!mounted) return;
-    setState(() {
-      _messagesLoaded = true;
-      if (rows.isNotEmpty) {
-        adminMessages
-          ..clear()
-          ..addAll(rows.map((r) => AdminMessage(
-                '${r['fromType'] ?? 'زائر'}',
-                '${r['phone'] ?? ''}',
-                '${r['text'] ?? ''}',
-                id: r['id'] as String?,
-                read: r['read'] == true,
-                replyText: '${r['replyText'] ?? ''}',
-              )));
-      }
-    });
+    try {
+      final rows=await FirebaseServiceMessages.loadAdminMessages();
+      if(!mounted||FirebaseService.currentUser?.uid!=_authorizedUid)return;
+      setState((){_messagesLoaded=true;_messagesError=false;adminMessages..clear()..addAll(rows.map((r)=>AdminMessage('${r['fromType']??'زائر'}','${r['phone']??''}','${r['text']??''}',id:r['id'] as String?,read:r['read']==true,replyText:'${r['replyText']??''}')));});
+    } catch (_) {if(mounted)setState((){_messagesLoaded=true;_messagesError=true;adminMessages.clear();});}
   }
 
   Future<void> _sendReply(AdminMessage m) async {
@@ -2507,6 +2503,7 @@ class _AdminPageState extends State<AdminPage> {
         m.replyText = text;
         m.read = true;
         controller?.clear();
+        _overviewKey.currentState?.reload();
       }
     });
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok
@@ -2567,22 +2564,18 @@ class _AdminPageState extends State<AdminPage> {
   }
 
   Widget _buildAuthorized(BuildContext context) {
-    final unread = adminMessages.where((m) => !m.read).length;
     return Scaffold(
       appBar: AppBar(title: const Text('لوحة الأدمن'), actions: [
         IconButton(onPressed: _signOutAdmin, icon: const Icon(Icons.logout), tooltip: 'تسجيل الخروج'),
       ]),
       body: ListView(padding: const EdgeInsets.all(20), children: [
-        Wrap(spacing: 10, runSpacing: 10, children: [
-          Chip(label: Text('رسائل جديدة: $unread')),
-          Chip(label: Text('طلبات مطاعم: ${restaurantSubmissions.where((s) => s.status == 'قيد المراجعة').length}')),
-          Chip(label: Text('طلبات إعلانات: ${adRequests.where((a) => a.status == 'قيد المراجعة').length}')),
-          Chip(label: Text('مطاعم منشورة: ${allRestaurants.length}')),
-        ]),
-        OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminExperiencePhotosPage())), icon: const Icon(Icons.photo_library_outlined), label: const Text('مراجعة صور تجارب الزوار')),
+        AdminOverview(key:_overviewKey,onRefreshInbox:_loadMessages),
+        const SizedBox(height:16),
+        AdminManagementLinks(onChanged:()=>_overviewKey.currentState?.reload()),
         _section('الرسائل الواصلة', Icons.mail_outline),
         if (!_messagesLoaded) const Center(child: CircularProgressIndicator()),
-        if (_messagesLoaded && adminMessages.isEmpty) const Text('ماكو رسائل.'),
+        if (_messagesError) TextButton(onPressed:_loadMessages,child:const Text('تعذر جلب الرسائل، إعادة المحاولة')),
+        if (_messagesLoaded && !_messagesError && adminMessages.isEmpty) const Text('ماكو رسائل.'),
         for (final m in adminMessages)
           Card(child: Padding(
             padding: const EdgeInsets.all(14),
@@ -2598,9 +2591,11 @@ class _AdminPageState extends State<AdminPage> {
                     tooltip: 'تعليم كمقروءة',
                     onPressed: () async {
                       if (m.id != null) {
-                        await FirebaseServiceMessages.markAdminMessageRead(m.id!);
+                        final ok=await FirebaseServiceMessages.markAdminMessageRead(m.id!);
+                        if(!mounted)return;
+                        if(ok){setState(()=>m.read=true);_overviewKey.currentState?.reload();}
+                        else ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر حفظ حالة القراءة')));
                       }
-                      if (mounted) setState(() => m.read = true);
                     },
                   ),
               ]),
@@ -2634,78 +2629,6 @@ class _AdminPageState extends State<AdminPage> {
                 ),
               ],
             ]),
-          )),
-        _section('طلبات إضافة المطاعم', Icons.storefront_outlined),
-        if (restaurantSubmissions.isEmpty) const Text('ماكو طلبات نشر بعد.'),
-        for (final s in restaurantSubmissions)
-          Card(child: ListTile(
-            title: Text('${s.restaurant.name} — ${s.status}'),
-            subtitle: Text('${s.restaurant.cuisine} • ${s.restaurant.area}\nصاحب المطعم: ${s.ownerPhone}'),
-            trailing: s.status != 'قيد المراجعة' ? null : Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(icon: const Icon(Icons.check_circle, color: Colors.green), tooltip: 'موافقة ونشر',
-                  onPressed: () => setState(() { s.status = 'منشور'; allRestaurants.add(s.restaurant); })),
-              IconButton(icon: const Icon(Icons.cancel, color: Colors.red), tooltip: 'رفض',
-                  onPressed: () => setState(() => s.status = 'مرفوض')),
-            ]),
-          )),
-        _section('الإعلانات المميزة / المدفوعة', Icons.star_outline),
-        if (adRequests.isEmpty) const Text('ماكو طلبات إعلانات بعد.'),
-        for (final a in adRequests)
-          Card(child: ListTile(
-            title: Text('${a.restaurantName} — ${a.status}'),
-            subtitle: Text('${a.details}\nصاحب المطعم: ${a.ownerPhone}'),
-            trailing: a.status != 'قيد المراجعة' ? null : Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(icon: const Icon(Icons.check_circle, color: Colors.green), tooltip: 'موافقة وتمييز',
-                  onPressed: () => setState(() {
-                        a.status = 'مفعّل';
-                        final i = allRestaurants.indexWhere((r) => r.name == a.restaurantName);
-                        if (i >= 0) allRestaurants[i] = allRestaurants[i].copyWith(featured: true);
-                      })),
-              IconButton(icon: const Icon(Icons.cancel, color: Colors.red), tooltip: 'رفض',
-                  onPressed: () => setState(() => a.status = 'مرفوض')),
-            ]),
-          )),
-        _section('تمييز المطاعم المنشورة', Icons.workspace_premium_outlined),
-        for (final r in allRestaurants)
-          SwitchListTile(
-            title: Text(r.name),
-            subtitle: Text(r.featured ? 'إعلان مميز مفعّل' : 'نشر عادي'),
-            value: r.featured,
-            onChanged: (v) => setState(() {
-              final i = allRestaurants.indexOf(r);
-              allRestaurants[i] = r.copyWith(featured: v);
-            }),
-          ),
-        _section('صلاحية المطاعم', Icons.event_available_outlined),
-        const Text('الأدمن يحدد مدى صلاحية كل مطعم. عند الانتهاء يختفي من العرض العام وتبقى بياناته محفوظة، وما تنمسح إلا إذا الأدمن مسحها بنفسه.'),
-        const SizedBox(height: 8),
-        for (final r in allRestaurants)
-          Card(child: ListTile(
-            title: Text(r.name),
-            subtitle: Text(r.validUntil == null
-                ? 'الصلاحية: غير محددة'
-                : 'الصلاحية حتى: ${r.validUntil!.year}-${r.validUntil!.month.toString().padLeft(2, '0')}-${r.validUntil!.day.toString().padLeft(2, '0')}${r.isExpired ? ' — منتهية (البيانات محفوظة)' : ''}'),
-            trailing: PopupMenuButton<String>(
-              tooltip: 'تحديد الصلاحية',
-              onSelected: (v) => setState(() {
-                final i = allRestaurants.indexOf(r);
-                if (v == 'delete') {
-                  allRestaurants.removeAt(i);
-                } else {
-                  final months = int.parse(v);
-                  final base = (r.validUntil != null && !r.isExpired) ? r.validUntil! : DateTime.now();
-                  allRestaurants[i] = r.copyWith(
-                      validUntil: DateTime(base.year, base.month + months, base.day));
-                }
-              }),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: '1', child: Text('صلاحية شهر')),
-                PopupMenuItem(value: '3', child: Text('صلاحية ٣ أشهر')),
-                PopupMenuItem(value: '6', child: Text('صلاحية ٦ أشهر')),
-                PopupMenuItem(value: '12', child: Text('صلاحية سنة')),
-                PopupMenuItem(value: 'delete', child: Text('مسح البيانات نهائياً')),
-              ],
-            ),
           )),
         _section('الأماكن التاريخية', Icons.account_balance_outlined),
         Text('عدد الأماكن التاريخية: ${allHistoricalPlaces.length} — تكدر تضيف مكاناً جديداً أو تعدّل الموجود من هنا، وينحفظ بقاعدة البيانات.'),

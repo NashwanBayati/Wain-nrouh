@@ -7,7 +7,7 @@ import {
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, updateDoc, where,
+  collection, doc, getDoc, getDocs, getCountFromServer, deleteDoc, limit, query, serverTimestamp, setDoc, updateDoc, where,
 } from 'firebase/firestore';
 import { ref, uploadBytes, getBytes } from 'firebase/storage';
 
@@ -166,7 +166,7 @@ test('experience aspects validate all six scores and keep ratings owner-scoped',
   await assertSucceeds(setDoc(own,{stars:3})); // legacy client compatibility
 });
 
-test('visitor photos are private staging, immutable and admin approved', async () => {
+test('visitor photos publish directly after upload, staging is private and bytes immutable', async () => {
   const db=ordinary().firestore(); const p='experiencePhotos/photo1';
   await assertSucceeds(setDoc(doc(db,p),{restaurantId:'public-one',uid:'ordinary',status:'pending',ready:false,createdAt:serverTimestamp()}));
   await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(),p)));
@@ -178,12 +178,16 @@ test('visitor photos are private staging, immutable and admin approved', async (
   await assertSucceeds(getBytes(ref(admin().storage(),'experiencePhotos/photo1/image')));
   await assertFails(uploadBytes(img,bytes,{contentType:'image/jpeg'}));
   await assertFails(uploadBytes(ref(owner().storage(),'experiencePhotos/photo1/image'),bytes,{contentType:'image/jpeg'}));
-  await assertSucceeds(updateDoc(doc(db,p),{ready:true}));
+  await assertSucceeds(updateDoc(doc(db,p),{ready:true,status:'approved'}));
   await assertFails(uploadBytes(img,bytes,{contentType:'image/jpeg'}));
-  await assertSucceeds(updateDoc(doc(admin().firestore(),p),{status:'approved'}));
   await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(),p)));
   await assertSucceeds(getBytes(ref(env.unauthenticatedContext().storage(),'experiencePhotos/photo1/image')));
   await assertFails(updateDoc(doc(db,p),{ready:false}));
+  const guest=env.unauthenticatedContext().firestore();
+  await assertSucceeds(getDocs(query(collection(guest,'experiencePhotos'),where('restaurantId','==','public-one'),where('status','==','approved'))));
+  await assertSucceeds(updateDoc(doc(admin().firestore(),'restaurants/public-one'),{status:'removed'}));
+  await assertFails(getDoc(doc(guest,p)));
+  await assertFails(getBytes(ref(env.unauthenticatedContext().storage(),'experiencePhotos/photo1/image')));
 });
 
  test('outing lists are private to the verified account', async () => {
@@ -192,3 +196,37 @@ test('visitor photos are private staging, immutable and admin approved', async (
   await assertFails(getDoc(doc(owner().firestore(),'users/ordinary')));
   await assertFails(updateDoc(doc(owner().firestore(),'users/ordinary'),{'outingLists.want':[]}));
 });
+
+ test('admin server ban prevents contributions across clients, permits appeal and unban',async()=>{
+   const ad=admin().firestore(), db=owner().firestore(), v=ordinary().firestore();
+   const marker=doc(ad,'bannedUsers/owner');
+   await assertFails(setDoc(doc(v,'bannedUsers/owner'),{reason:'forged',byUid:'ordinary',createdAt:serverTimestamp()}));
+   await assertSucceeds(setDoc(marker,{reason:'test ban',byUid:'registry-admin',createdAt:serverTimestamp()}));
+   await assertSucceeds(getDoc(doc(db,'bannedUsers/owner')));
+   await assertFails(getDoc(doc(v,'bannedUsers/owner')));
+   await assertFails(deleteDoc(doc(db,'bannedUsers/owner')));
+   await assertFails(setDoc(doc(db,'restaurants/ban-new'),restaurant('pending','owner')));
+   await assertFails(setDoc(doc(db,'restaurants/public-one/comments/banned'),{uid:'owner',text:'blocked'}));
+   await assertFails(setDoc(doc(db,'restaurants/public-one/ratings/owner'),{stars:5}));
+   await assertFails(setDoc(doc(db,'restaurants/public-one/likes/owner'),{createdAt:serverTimestamp()}));
+   await assertFails(setDoc(doc(db,'experiencePhotos/banned'),{restaurantId:'public-one',uid:'owner',status:'pending',ready:false,createdAt:serverTimestamp()}));
+   await assertFails(uploadBytes(ref(owner().storage(),'restaurants/owner/banned.jpg'),new Uint8Array([255,216,255]),{contentType:'image/jpeg'}));
+   await assertSucceeds(setDoc(doc(db,'adminMessages/appeal'),{fromUid:'owner',text:'appeal',fromType:'دعم'}));
+   await assertSucceeds(deleteDoc(marker));
+   await assertSucceeds(setDoc(doc(db,'restaurants/ban-new'),restaurant('pending','owner')));
+   await assertSucceeds(setDoc(doc(db,'restaurants/public-one/comments/allowed'),{uid:'owner',text:'allowed'}));
+ });
+ test('dashboard aggregates and moderation are restricted to verified admin',async()=>{
+   const ad=admin().firestore(), v=ordinary().firestore(), guest=env.unauthenticatedContext().firestore();
+   const queryUsers=(db)=>query(collection(db,'users'),where('accountType','in',['visitor','owner']));
+   const count=await assertSucceeds(getCountFromServer(queryUsers(ad)));assert.equal(count.data().count,2);
+   await assertFails(getCountFromServer(queryUsers(v)));
+   await assertFails(updateDoc(doc(v,'restaurants/public-one'),{status:'removed'}));
+   await assertSucceeds(setDoc(doc(v,'restaurants/public-one/comments/example'),{uid:'ordinary',text:'test'}));
+   await assertSucceeds(deleteDoc(doc(ad,'restaurants/public-one/comments/example')));
+   await assertSucceeds(updateDoc(doc(ad,'restaurants/public-one'),{status:'removed'}));
+   await assertFails(getDoc(doc(guest,'restaurants/public-one')));
+   await assertFails(getDocs(collection(guest,'restaurants/public-one/comments')));
+   await assertSucceeds(updateDoc(doc(ad,'restaurants/public-one'),{status:'published'}));
+   await assertSucceeds(getDoc(doc(guest,'restaurants/public-one')));
+ });
