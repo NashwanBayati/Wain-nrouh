@@ -21,10 +21,15 @@ class _ExperiencePhotosState extends State<ExperiencePhotos> {
     if(!await confirmContentRules(context)||!mounted)return;
     setState(()=>_busy=true);
     try{
-      final file=await ImagePicker().pickImage(source:ImageSource.gallery,maxWidth:1200,imageQuality:80);
+      final file=await ImagePicker().pickImage(source:ImageSource.gallery,maxWidth:1200,imageQuality:80,requestFullMetadata:false);
       if(file==null)return;
-      final bytes=await file.readAsBytes();
-      if(ExperiencePhotoService.imageContentType(bytes)==null){_message('اختار صورة JPG أو PNG أو WebP أصغر من 3 ميغابايت.');return;}
+      final original=await file.readAsBytes();
+      if(original.length>15*1024*1024){_message('حجم الصورة كبير. اختار صورة أصغر.');return;}
+      // Decode pixels and re-encode so device metadata (including GPS) is removed.
+      final codec=await ui.instantiateImageCodec(original,targetWidth:1000,allowUpscaling:false);
+      Uint8List? bytes;
+      try{final frame=await codec.getNextFrame();try{final data=await frame.image.toByteData(format:ui.ImageByteFormat.png);bytes=data?.buffer.asUint8List();}finally{frame.image.dispose();}}finally{codec.dispose();}
+      if(bytes==null||ExperiencePhotoService.imageContentType(bytes)==null){_message('اختار صورة أصغر من 3 ميغابايت بعد المعالجة.');return;}
       final ok=await ExperiencePhotoService.submit(widget.restaurant.id,bytes);
       _message(ok?'وصلت الصورة للمراجعة؛ لن تظهر للزوار قبل الموافقة.':'تعذر رفع الصورة، حاول مرة ثانية.');
       if(ok)await _load();
@@ -58,6 +63,10 @@ class AdminExperiencePhotosPage extends StatefulWidget {
   const AdminExperiencePhotosPage({super.key});
   @override State<AdminExperiencePhotosPage> createState()=>_AdminExperiencePhotosPageState();
 }
+Future<Uint8List?> _reviewablePhoto(String id) async {
+  final bytes=await ExperiencePhotoService.download(id);if(bytes==null)return null;
+  try {final codec=await ui.instantiateImageCodec(bytes);try{final frame=await codec.getNextFrame();frame.image.dispose();}finally{codec.dispose();}return bytes;}catch(_){return null;}
+}
 class _AdminExperiencePhotosPageState extends State<AdminExperiencePhotosPage>{
   late Future<List<Map<String,dynamic>>> _pending=ExperiencePhotoService.pending();
   bool _busy=false;
@@ -68,7 +77,7 @@ class _AdminExperiencePhotosPageState extends State<AdminExperiencePhotosPage>{
     final rows=snap.data??[];
     return _ResponsiveList(children:[if(rows.isEmpty)const Text('ماكو صور بانتظار المراجعة.'),for(final row in rows)Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(children:[
       Text('المطعم: ${row['restaurantId']}'),
-      FutureBuilder<Uint8List?>(future:ExperiencePhotoService.download(row['id'] as String),builder:(c,image){
+      FutureBuilder<Uint8List?>(future:_reviewablePhoto(row['id'] as String),builder:(c,image){
         final bytes=image.data;
         return Column(children:[if(bytes!=null)Image.memory(bytes,height:220,fit:BoxFit.contain,errorBuilder:(_,__,___)=>const Text('تعذر عرض الصورة'))else const Text('الصورة غير متاحة'),
           Row(children:[Expanded(child:FilledButton(onPressed:_busy||bytes==null?null:()=>_change(row['id'] as String,true),child:const Text('موافقة بعد المشاهدة'))),TextButton(onPressed:_busy?null:()=>_change(row['id'] as String,false),child:const Text('رفض وحذف'))])]);

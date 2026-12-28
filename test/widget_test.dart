@@ -20,7 +20,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('وين نروح؟'), findsOneWidget);
       expect(find.byType(NavigationDestination), findsNWidgets(5));
-      await tester.scrollUntilVisible(find.text('وين ناكل؟'), 160);
+      await tester.scrollUntilVisible(find.text('وين ناكل؟'), 160, scrollable: find.byType(Scrollable).first);
       expect(find.text('وين ناكل؟'), findsOneWidget);
       await tester.tap(find.text('وين ناكل؟'));
       await tester.pumpAndSettle();
@@ -28,7 +28,7 @@ void main() {
       expect(find.text('رجوع للاكتشاف'), findsOneWidget);
       await tester.tap(find.text('رجوع للاكتشاف'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('أمسيات'), 160);
+      await tester.scrollUntilVisible(find.text('أمسيات'), 160, scrollable: find.byType(Scrollable).first);
       await tester.tap(find.text('أمسيات'));
       await tester.pumpAndSettle();
       expect(find.text('أمسيات وفعاليات'), findsOneWidget);
@@ -122,7 +122,7 @@ void main() {
     expect(find.text('طلعة عائلية'), findsOneWidget);
     await tester.tap(find.text('طلعة عائلية'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('فاجئني! اختار لي'), 200);
+    await tester.scrollUntilVisible(find.text('فاجئني! اختار لي'), 200, scrollable: find.byType(Scrollable).first);
     final button = tester.widget<FilledButton>(find.ancestor(of: find.text('فاجئني! اختار لي'), matching: find.byWidgetPredicate((w) => w is FilledButton)));
     expect(button.onPressed, isNull);
   });

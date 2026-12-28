@@ -17,7 +17,7 @@ service firebase.storage {
       allow get: if photo().status == 'approved' || owner() || verifiedGoogleAdmin();
       allow list: if false;
       // Immutable once uploaded; approval can never be bypassed by replacing bytes.
-      allow create: if owner() && photo().status == 'pending' && photo().ready == false
+      allow create: if resource == null && owner() && photo().status == 'pending' && photo().ready == false
         && request.resource.size < 3 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|png|webp)');
       allow update: if false;

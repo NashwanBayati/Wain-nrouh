@@ -108,6 +108,7 @@ class _OutingPlannerPageState extends State<OutingPlannerPage> {
 }
 
 const outingLists = ['أماكن أريد زيارتها','أماكن جربتها','أفضل أماكن العائلة','أماكن المناسبات','السهرات القادمة'];
+const outingListKeys = ['want','visited','family','occasion','upcoming'];
 
 class OutingListsPage extends StatefulWidget {
   const OutingListsPage({super.key, this.initialRestaurant});
@@ -116,6 +117,7 @@ class OutingListsPage extends StatefulWidget {
 }
 class _OutingListsPageState extends State<OutingListsPage> {
   final String? _uid=FirebaseService.currentUser?.uid;
+  final bool _cloud=FirebaseService.verifiedUser!=null;
   String get _key=>'wain.outing.lists.v1.${_uid??"guest"}';
   Map<String,Set<String>> _lists={};
   bool _loaded=false,_saving=false;
@@ -123,9 +125,11 @@ class _OutingListsPageState extends State<OutingListsPage> {
   @override void initState(){super.initState();_subscription=FirebaseService.authChanges.listen((u){if(mounted&&u?.uid!=_uid) Navigator.maybePop(context);});_load();}
   @override void dispose(){_subscription?.cancel();super.dispose();}
   Future<void> _load()async{
-    try{final p=await SharedPreferences.getInstance();final raw=jsonDecode(p.getString(_key)??'{}') as Map<String,dynamic>;
+    try{late Map<String,Set<String>> converted;
+      if(_cloud){final raw=await FirebaseService.loadOutingLists(_uid!);if(raw==null)throw StateError('Unable to load lists');converted={for(var i=0;i<outingLists.length;i++)outingLists[i]:raw[outingListKeys[i]]??<String>{}};}
+      else{final p=await SharedPreferences.getInstance();final raw=jsonDecode(p.getString(_key)??'{}') as Map<String,dynamic>;converted={for(final n in outingLists)n:(raw[n] as List? ?? []).whereType<String>().toSet()};}
       if(!mounted||FirebaseService.currentUser?.uid!=_uid)return;
-      setState((){_lists={for(final n in outingLists)n:(raw[n] as List? ?? []).whereType<String>().toSet()};_loaded=true;});
+      setState((){_lists=converted;_loaded=true;});
     }catch(_){if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر فتح قائمة سهرتي.')));}
   }
   Future<void> _toggle(String name,String id)async{
@@ -133,14 +137,14 @@ class _OutingListsPageState extends State<OutingListsPage> {
     final next={for(final e in _lists.entries)e.key:{...e.value}};
     final items=next[name]!;if(!items.remove(id))items.add(id);
     setState(()=>_saving=true);bool ok=false;
-    try{final p=await SharedPreferences.getInstance();if(FirebaseService.currentUser?.uid==_uid)ok=await p.setString(_key,jsonEncode({for(final e in next.entries)e.key:e.value.toList()}));}catch(_){}
+    try{if(_cloud){ok=await FirebaseService.updateOutingList(_uid!,outingListKeys[outingLists.indexOf(name)],id,items.contains(id));}else{final p=await SharedPreferences.getInstance();if(FirebaseService.currentUser?.uid==_uid)ok=await p.setString(_key,jsonEncode({for(final e in next.entries)e.key:e.value.toList()}));}}catch(_){}
     if(!mounted||FirebaseService.currentUser?.uid!=_uid)return;
     setState((){_saving=false;if(ok)_lists=next;});
     if(!ok)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر حفظ القائمة.')));
   }
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('قائمة سهرتي')),body:_ResponsiveList(children:[
-    const Text('رتّب طلعاتك واحفظ أماكنك بقوائم خاصة. القوائم محفوظة على هذا الجهاز لهذا الحساب.'),
-    if(!_loaded)const LinearProgressIndicator(),
+    Text(_cloud?'رتّب طلعاتك واحفظ أماكنك بقوائم خاصة مرتبطة بحسابك.':'رتّب طلعاتك واحفظ أماكنك بقوائم خاصة على هذا الجهاز.'),
+    if(!_loaded)TextButton(onPressed:_load,child:const Text('تحميل قوائم سهرتي / إعادة المحاولة')),
     if(_loaded)for(final n in outingLists) Card(child:ExpansionTile(title:Text(n),subtitle:Text('${_lists[n]?.length??0} مكان'),children:[
       if(widget.initialRestaurant!=null) CheckboxListTile(value:_lists[n]!.contains(widget.initialRestaurant!.id),onChanged:_saving?null:(_)=>_toggle(n,widget.initialRestaurant!.id),title:Text(widget.initialRestaurant!.name)),
       for(final r in visibleRestaurants.where((r)=>!r.isDemo&&!r.isExpired&&_lists[n]!.contains(r.id)&&r.id!=widget.initialRestaurant?.id)) ListTile(title:Text(r.name),subtitle:Text(r.area),trailing:IconButton(icon:const Icon(Icons.remove_circle_outline),tooltip:'إزالة من القائمة',onPressed:_saving?null:()=>_toggle(n,r.id)),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>RestaurantDetailPage(restaurant:r,isFavorite:false,onToggleFavorite:(){} , showFavorite:false)))),

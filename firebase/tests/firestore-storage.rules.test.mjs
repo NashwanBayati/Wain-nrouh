@@ -179,8 +179,16 @@ test('visitor photos are private staging, immutable and admin approved', async (
   await assertFails(uploadBytes(img,bytes,{contentType:'image/jpeg'}));
   await assertFails(uploadBytes(ref(owner().storage(),'experiencePhotos/photo1/image'),bytes,{contentType:'image/jpeg'}));
   await assertSucceeds(updateDoc(doc(db,p),{ready:true}));
+  await assertFails(uploadBytes(img,bytes,{contentType:'image/jpeg'}));
   await assertSucceeds(updateDoc(doc(admin().firestore(),p),{status:'approved'}));
   await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(),p)));
   await assertSucceeds(getBytes(ref(env.unauthenticatedContext().storage(),'experiencePhotos/photo1/image')));
   await assertFails(updateDoc(doc(db,p),{ready:false}));
+});
+
+ test('outing lists are private to the verified account', async () => {
+  const db=ordinary().firestore();
+  await assertSucceeds(updateDoc(doc(db,'users/ordinary'),{'outingLists.want':['public-one']}));
+  await assertFails(getDoc(doc(owner().firestore(),'users/ordinary')));
+  await assertFails(updateDoc(doc(owner().firestore(),'users/ordinary'),{'outingLists.want':[]}));
 });

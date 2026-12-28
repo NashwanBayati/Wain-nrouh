@@ -230,6 +230,25 @@ class FirebaseService {
     }
   }
 
+  static Future<Map<String,Set<String>>?> loadOutingLists(String uid) async {
+    final user=verifiedUser;
+    if(user==null||user.uid!=uid||!await _isPhoneSession(user))return null;
+    try {
+      final doc=await _db.collection('users').doc(uid).get(const GetOptions(source:Source.server));
+      if(verifiedUser?.uid!=uid||!doc.exists)return null;
+      final raw=doc.data()?['outingLists'];
+      return {for(final key in ['want','visited','family','occasion','upcoming'])key:raw is Map&&raw[key] is List?(raw[key] as List).whereType<String>().toSet():<String>{}};
+    } catch (_) { return null; }
+  }
+  static Future<bool> updateOutingList(String uid,String key,String id,bool add) async {
+    final user=verifiedUser;
+    if(user==null||user.uid!=uid||!['want','visited','family','occasion','upcoming'].contains(key)||!await _isPhoneSession(user))return false;
+    try {
+      await _db.collection('users').doc(uid).update({'outingLists.$key':add?FieldValue.arrayUnion([id]):FieldValue.arrayRemove([id])});
+      return verifiedUser?.uid==uid;
+    }catch(_){return false;}
+  }
+
   static Future<bool> requestAccountDeletion() async {
     final user = verifiedUser;
     if (user == null || !await _isPhoneSession(user)) return false;
