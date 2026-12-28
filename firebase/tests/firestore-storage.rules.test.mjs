@@ -9,7 +9,7 @@ import {
 import {
   collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, updateDoc, where,
 } from 'firebase/firestore';
-import { ref, uploadBytes } from 'firebase/storage';
+import { ref, uploadBytes, getBytes } from 'firebase/storage';
 
 const projectId = 'demo-wain-admin-registry';
 if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_STORAGE_EMULATOR_HOST) {
@@ -164,4 +164,23 @@ test('experience aspects validate all six scores and keep ratings owner-scoped',
   await assertFails(setDoc(own,{stars:4,aspects:{food:5}}));
   await assertFails(setDoc(doc(db,'restaurants/public-one/ratings/owner'),{stars:4,aspects}));
   await assertSucceeds(setDoc(own,{stars:3})); // legacy client compatibility
+});
+
+test('visitor photos are private staging, immutable and admin approved', async () => {
+  const db=ordinary().firestore(); const p='experiencePhotos/photo1';
+  await assertSucceeds(setDoc(doc(db,p),{restaurantId:'public-one',uid:'ordinary',status:'pending',ready:false,createdAt:serverTimestamp()}));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(),p)));
+  await assertFails(updateDoc(doc(db,p),{status:'approved'}));
+  const img=ref(ordinary().storage(),'experiencePhotos/photo1/image');
+  const bytes=new Uint8Array([255,216,255,1,2,3]);
+  await assertSucceeds(uploadBytes(img,bytes,{contentType:'image/jpeg'}));
+  await assertFails(getBytes(ref(env.unauthenticatedContext().storage(),'experiencePhotos/photo1/image')));
+  await assertSucceeds(getBytes(ref(admin().storage(),'experiencePhotos/photo1/image')));
+  await assertFails(uploadBytes(img,bytes,{contentType:'image/jpeg'}));
+  await assertFails(uploadBytes(ref(owner().storage(),'experiencePhotos/photo1/image'),bytes,{contentType:'image/jpeg'}));
+  await assertSucceeds(updateDoc(doc(db,p),{ready:true}));
+  await assertSucceeds(updateDoc(doc(admin().firestore(),p),{status:'approved'}));
+  await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(),p)));
+  await assertSucceeds(getBytes(ref(env.unauthenticatedContext().storage(),'experiencePhotos/photo1/image')));
+  await assertFails(updateDoc(doc(db,p),{ready:false}));
 });

@@ -20,6 +20,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('وين نروح؟'), findsOneWidget);
       expect(find.byType(NavigationDestination), findsNWidgets(5));
+      await tester.scrollUntilVisible(find.text('وين ناكل؟'), 160);
       expect(find.text('وين ناكل؟'), findsOneWidget);
       await tester.tap(find.text('وين ناكل؟'));
       await tester.pumpAndSettle();
@@ -27,6 +28,7 @@ void main() {
       expect(find.text('رجوع للاكتشاف'), findsOneWidget);
       await tester.tap(find.text('رجوع للاكتشاف'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('أمسيات'), 160);
       await tester.tap(find.text('أمسيات'));
       await tester.pumpAndSettle();
       expect(find.text('أمسيات وفعاليات'), findsOneWidget);
@@ -107,6 +109,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('تعذر إرسال الرسالة'), findsOneWidget);
     expect(find.text('وصلت رسالتج للإدارة'), findsNothing);
+  });
+
+  testWidgets('outing planner opens and displays preferences without fake venues', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const WainNrouhApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('اختار لي طلعة'));
+    await tester.pumpAndSettle();
+    expect(find.text('شنو جوّك الليلة؟'), findsOneWidget);
+    expect(find.text('طلعة عائلية'), findsOneWidget);
+    await tester.tap(find.text('طلعة عائلية'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('فاجئني! اختار لي'), 200);
+    final button = tester.widget<FilledButton>(find.ancestor(of: find.text('فاجئني! اختار لي'), matching: find.byWidgetPredicate((w) => w is FilledButton)));
+    expect(button.onPressed, isNull);
   });
 
 }

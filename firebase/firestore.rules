@@ -56,7 +56,7 @@ service cloud.firestore {
     function validAspects(a) {
       return a is map && a.keys().hasOnly(['food','clean','service','price','mood','family'])
         && a.keys().hasAll(['food','clean','service','price','mood','family'])
-        && score(a.food) && score(a.clean) && score(a.service) && score(a.price) && score(a.mood) && score(a.family);
+        && score(a['food']) && score(a['clean']) && score(a['service']) && score(a['price']) && score(a['mood']) && score(a['family']);
     }
     match /restaurants/{id}/ratings/{uid} {
       allow read: if true;
@@ -70,6 +70,26 @@ service cloud.firestore {
       allow read: if true;
       allow create, delete: if verifiedPhone() && request.auth.uid == uid;
       allow update: if false;
+    }
+    match /experiencePhotos/{id} {
+      allow read: if resource.data.status == 'approved' || isAdmin()
+        || (verifiedPhone() && resource.data.uid == request.auth.uid);
+      allow create: if verifiedPhone()
+        && request.resource.data.keys().hasOnly(['restaurantId','uid','status','ready','createdAt'])
+        && request.resource.data.keys().hasAll(['restaurantId','uid','status','ready','createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.restaurantId is string
+        && request.resource.data.status == 'pending' && request.resource.data.ready == false
+        && request.resource.data.createdAt == request.time
+        && get(/databases/$(database)/documents/restaurants/$(request.resource.data.restaurantId)).data.status == 'published';
+      allow update: if (verifiedPhone() && resource.data.uid == request.auth.uid
+        && resource.data.status == 'pending' && resource.data.ready == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ready'])
+        && request.resource.data.ready == true)
+        || (isAdmin() && resource.data.status == 'pending' && resource.data.ready == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status == 'approved');
+      allow delete: if isAdmin() || (verifiedPhone() && resource.data.uid == request.auth.uid);
     }
     match /historicalPlaces/{id} {
       allow read: if true;

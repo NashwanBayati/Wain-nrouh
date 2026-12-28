@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' show User;
@@ -21,6 +22,7 @@ import 'logo_data.dart';
 import 'release_safety.dart';
 
 part 'outing_planner.dart';
+part 'experience_photos.dart';
 
 /// «وين نروح» — دليل مطاعم وأماكن وأمسيات.
 /// النسخة الأساسية: بيانات تجريبية موسومة بوضوح، تُستبدل لاحقًا ببيانات حقيقية
@@ -854,6 +856,16 @@ class HomePage extends StatelessWidget {
           Text('مطاعم وأماكن وأمسيات… بدون حيرة', style: TextStyle(color: kMuted, height: 1.4)),
         ])),
       ]),
+      const SizedBox(height: 18),
+      Card(color: kLightGold, clipBehavior: Clip.antiAlias, margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: kDarkGold.withValues(alpha: .5))),
+        child: InkWell(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OutingPlannerPage(city: city, favorites: favRestaurants, onToggle: onToggleRestaurant))),
+          child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [Expanded(child: Text('وين نروح الليلة؟', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: kInk))), Icon(Icons.auto_awesome, size: 33, color: kDarkGold)]),
+            const SizedBox(height: 6), Text('شنو جوّك؟ نختار إلك مكان يناسب وقتك وميزانيتك.', style: TextStyle(color: kMuted, height: 1.5)),
+            const SizedBox(height: 12),
+            FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OutingPlannerPage(city: city, favorites: favRestaurants, onToggle: onToggleRestaurant))), icon: const Icon(Icons.arrow_forward), label: const Text('اختار لي طلعة')),
+          ])))),
       const SizedBox(height: 20),
       TextFormField(
         initialValue: dishQuery.value,
@@ -883,8 +895,6 @@ class HomePage extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(child: _BigCard(icon: Icons.nightlife_outlined, title: 'أمسيات', subtitle: 'فعاليات وطلعات', onTap: onOpenEvenings)),
       ]),
-      const SizedBox(height: 10),
-      _BigCard(icon: Icons.auto_awesome, title: 'وين نروح الليلة؟', subtitle: 'شنو جوّك؟ اختار لي المكان الأنسب', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OutingPlannerPage(city: city, favorites: favRestaurants, onToggle: onToggleRestaurant)))),
       const SizedBox(height: 10),
       Row(children: [
         Expanded(child: _BigCard(icon: Icons.account_balance_outlined, title: 'أماكن تاريخية', subtitle: 'استكشف العراق',
@@ -1340,7 +1350,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
           ),
           if (!r.isDemo) OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OutingListsPage(initialRestaurant: r))), icon: const Icon(Icons.bookmark_add_outlined), label: const Text('احفظ في قائمة سهرتي')),
           const SizedBox(height: 16),
-          if (!r.isDemo) RestaurantExperience(restaurantId: r.id),
+          if (!r.isDemo) ...[RestaurantExperience(restaurantId: r.id), ExperiencePhotos(restaurant: r, report: _report, block: (uid) => _block(uid))],
           const SizedBox(height: 8),
           Wrap(spacing: 10, runSpacing: 10, children: [
             if (!r.isDemo && r.lat != null && r.lng != null)
@@ -2568,6 +2578,7 @@ class _AdminPageState extends State<AdminPage> {
           Chip(label: Text('طلبات إعلانات: ${adRequests.where((a) => a.status == 'قيد المراجعة').length}')),
           Chip(label: Text('مطاعم منشورة: ${allRestaurants.length}')),
         ]),
+        OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminExperiencePhotosPage())), icon: const Icon(Icons.photo_library_outlined), label: const Text('مراجعة صور تجارب الزوار')),
         _section('الرسائل الواصلة', Icons.mail_outline),
         if (!_messagesLoaded) const Center(child: CircularProgressIndicator()),
         if (_messagesLoaded && adminMessages.isEmpty) const Text('ماكو رسائل.'),

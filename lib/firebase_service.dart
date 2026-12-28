@@ -559,3 +559,65 @@ class PhoneCodeSession {
   final Future<void> Function(String) confirm;
   final bool requiresCode;
 }
+
+/// Review photographs are staged privately and become visible only after a
+/// verified administrator approves an immutable image. No download token or
+/// arbitrary external image URL is written to the public document.
+class ExperiencePhotoService {
+  static const maxBytes = 3 * 1024 * 1024;
+  static CollectionReference<Map<String,dynamic>> get _photos => FirebaseFirestore.instance.collection('experiencePhotos');
+  static Reference _image(String id) => FirebaseStorage.instance.ref('experiencePhotos/$id/image');
+  static String? imageContentType(Uint8List bytes) {
+    if(bytes.length < 12 || bytes.length >= maxBytes) return null;
+    if(bytes[0]==255&&bytes[1]==216&&bytes[2]==255) return 'image/jpeg';
+    if(bytes[0]==137&&bytes[1]==80&&bytes[2]==78&&bytes[3]==71&&bytes[4]==13&&bytes[5]==10&&bytes[6]==26&&bytes[7]==10) return 'image/png';
+    if(String.fromCharCodes(bytes.take(4))=='RIFF'&&String.fromCharCodes(bytes.skip(8).take(4))=='WEBP') return 'image/webp';
+    return null;
+  }
+  static Future<bool> submit(String restaurantId, Uint8List bytes) async {
+    final user=FirebaseService.verifiedUser;
+    final type=imageContentType(bytes);
+    if(!FirebaseService.ready||user==null||type==null)return false;
+    final doc=_photos.doc();
+    try {
+      await doc.set({'restaurantId':restaurantId,'uid':user.uid,'status':'pending','ready':false,'createdAt':FieldValue.serverTimestamp()});
+      if(FirebaseService.verifiedUser?.uid!=user.uid)return false;
+      await _image(doc.id).putData(bytes,SettableMetadata(contentType:type));
+      if(FirebaseService.verifiedUser?.uid!=user.uid)return false;
+      await doc.update({'ready':true});
+      return true;
+    } catch (_) {
+      // Best-effort removal; a failed staged upload never becomes public.
+      if(FirebaseService.verifiedUser?.uid==user.uid){try{await _image(doc.id).delete();}catch(_){}try{await doc.delete();}catch(_){}}
+      return false;
+    }
+  }
+  static List<Map<String,dynamic>> _rows(QuerySnapshot<Map<String,dynamic>> snap)=>snap.docs.map((d)=>{...d.data(),'id':d.id}).toList();
+  static Future<List<Map<String,dynamic>>> listApproved(String restaurantId) async {
+    if(!FirebaseService.ready)return [];
+    final result=await _photos.where('restaurantId',isEqualTo:restaurantId).where('status',isEqualTo:'approved').limit(40).get();
+    return _rows(result);
+  }
+  static Future<List<Map<String,dynamic>>> listMine(String restaurantId) async {
+    final uid=FirebaseService.verifiedUser?.uid;
+    if(!FirebaseService.ready||uid==null)return [];
+    final rows=_rows(await _photos.where('restaurantId',isEqualTo:restaurantId).where('uid',isEqualTo:uid).limit(40).get());
+    return FirebaseService.verifiedUser?.uid==uid?rows:[];
+  }
+  static Future<List<Map<String,dynamic>>> pending() async {
+    if(!await FirebaseService.isVerifiedAdmin())throw StateError('Admin not verified');
+    return _rows(await _photos.where('status',isEqualTo:'pending').where('ready',isEqualTo:true).limit(50).get(const GetOptions(source:Source.server)));
+  }
+  static Future<Uint8List?> download(String id) async {try{return await _image(id).getData(maxBytes);}catch(_){return null;}}
+  static Future<bool> approve(String id) async {
+    if(!await FirebaseService.isVerifiedAdmin())return false;
+    try{await _photos.doc(id).update({'status':'approved'});return true;}catch(_){return false;}
+  }
+  static Future<bool> remove(String id) async {
+    if(!FirebaseService.ready||FirebaseService.currentUser==null)return false;
+    try {
+      try{await _image(id).delete();}on FirebaseException catch(e){if(e.code!='object-not-found')rethrow;}
+      await _photos.doc(id).delete();return true;
+    }catch(_){return false;}
+  }
+}
