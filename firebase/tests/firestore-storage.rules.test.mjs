@@ -7,7 +7,7 @@ import {
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where,
+  collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, updateDoc, where,
 } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
 
@@ -136,4 +136,20 @@ test('image writes are limited to verified phone users and registered Google adm
   await assertFails(uploadBytes(ref(anon().storage(), 'restaurants/legacy/image.jpg'), bytes, image));
   const unknown = env.authenticatedContext('unknown', googleClaims('unknown@example.test')).storage();
   await assertFails(uploadBytes(ref(unknown, 'restaurants/unknown/image.jpg'), bytes, image));
+});
+
+test('account-deletion request is visible to the verified requester and admin only', async () => {
+  const db = ordinary().firestore(), other = owner().firestore(), adminDb = admin().firestore();
+  const ref = doc(collection(db,'adminMessages'));
+  const id = ref.id;
+  const own = query(collection(db,'adminMessages'),where('fromUid','==','ordinary'),where('fromType','==','طلب حذف الحساب'),limit(1));
+  assert.equal((await assertSucceeds(getDocs(own))).size,0);
+  await assertSucceeds(setDoc(ref,{fromUid:'ordinary',fromType:'طلب حذف الحساب',phone:'+9647000000000',text:'طلب تجريبي',read:false,createdAt:serverTimestamp()}));
+  assert.equal((await assertSucceeds(getDocs(own))).size,1);
+  await assertSucceeds(getDoc(doc(adminDb,'adminMessages',id)));
+  await assertFails(getDoc(doc(other,'adminMessages',id)));
+  await assertFails(setDoc(ref,{fromUid:'ordinary',text:'duplicate'}));
+  await assertFails(setDoc(doc(other,'adminMessages','fake'),{fromUid:'ordinary',text:'forged'}));
+  await assertFails(setDoc(doc(env.unauthenticatedContext().firestore(),'adminMessages','guest'),{fromUid:'ordinary',text:'forged'}));
+  await assertSucceeds(updateDoc(doc(adminDb,'adminMessages',id),{read:true,replyText:'تم استلام الطلب'}));
 });

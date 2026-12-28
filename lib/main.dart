@@ -16,6 +16,7 @@ import 'discovery.dart';
 import 'firebase_service.dart';
 import 'guest_favorites_store.dart';
 import 'logo_data.dart';
+import 'release_safety.dart';
 
 /// «وين نروح» — دليل مطاعم وأماكن وأمسيات.
 /// النسخة الأساسية: بيانات تجريبية موسومة بوضوح، تُستبدل لاحقًا ببيانات حقيقية
@@ -23,6 +24,7 @@ import 'logo_data.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await FirebaseService.init();
+  await contentBlocks.load();
   runApp(const WainNrouhApp());
 }
 
@@ -132,6 +134,7 @@ class Restaurant {
     required this.menu,
     required this.tags,
     this.featured = false,
+    this.ownerUid,
     this.isDemo = false,
     this.city,
     this.lat,
@@ -148,6 +151,7 @@ class Restaurant {
   });
 
   final String id;
+  final String? ownerUid;
   final String name;
   final String cuisine;
   final String area;
@@ -180,7 +184,7 @@ class Restaurant {
         description: description, priceLevel: priceLevel,
         hasDelivery: hasDelivery, familyFriendly: familyFriendly,
         hours: hours, phone: phone, menu: menu, tags: tags,
-        featured: featured ?? this.featured, isDemo: isDemo, city: city,
+        featured: featured ?? this.featured, ownerUid: ownerUid, isDemo: isDemo, city: city,
         lat: lat, lng: lng, photoUrl: photoUrl, galleryUrls: galleryUrls, hasEvenings: hasEvenings, groupsFriendly: groupsFriendly, hasParking: hasParking, kidsFriendly: kidsFriendly, outdoorSeating: outdoorSeating, hasBooking: hasBooking, validUntil: validUntil ?? this.validUntil,
       );
 }
@@ -367,6 +371,7 @@ const List<Evening> demoEvenings = [
 
 // بيانات قابلة للإدارة من لوحة الأدمن (تجريبية محلياً قبل ربط قاعدة بيانات)
 final List<Restaurant> allRestaurants = List.of(demoRestaurants);
+Iterable<Restaurant> get visibleRestaurants => allRestaurants.where((r) => !contentBlocks.blocks(r.ownerUid));
 
 String _textField(dynamic value, [String fallback = '']) =>
     value is String && value.trim().isNotEmpty ? value.trim() : fallback;
@@ -391,7 +396,7 @@ Restaurant? publishedRestaurant(Map<String, dynamic> data) {
       rawLat >= -90 && rawLat <= 90 && rawLng >= -180 && rawLng <= 180;
   final rawMenu = data['menu'];
   return Restaurant(
-    id: id, name: name, cuisine: _textField(data['cuisine'], 'مطعم'),
+    id: id, ownerUid: _textField(data['ownerUid']).isEmpty ? null : _textField(data['ownerUid']), name: name, cuisine: _textField(data['cuisine'], 'مطعم'),
     area: _textField(data['area']), city: _textField(data['city']).isEmpty ? null : _textField(data['city']), description: _textField(data['description']),
     priceLevel: _textField(data['priceLevel'], 'غير محدد'), hours: _textField(data['hours'], 'غير محدد'),
     phone: _textField(data['phone']), tags: _strings(data['tags']),
@@ -478,7 +483,7 @@ Future<bool> requestUserLocation() async {
     final pos = await Geolocator.getCurrentPosition();
     userLat = pos.latitude;
     userLng = pos.longitude;
-    FirebaseServiceExtras.saveUserLocation(pos.latitude, pos.longitude);
+    // Nearby discovery uses the device location in memory; no background or profile tracking.
     return true;
   } catch (_) {
     return false;
@@ -561,9 +566,11 @@ class _HomeShellState extends State<HomeShell> {
   bool _favoritesReady = false;
   bool _favoriteSaving = false;
 
+  void _onBlockChanged() { if (mounted) setState(() {}); }
   @override
   void initState() {
     super.initState();
+    contentBlocks.addListener(_onBlockChanged);
     _authSubscription = FirebaseService.authChanges.listen((_) => _loadFavorites());
     _profileSubscription = FirebaseService.profileChanges.listen((_) => _loadFavorites());
     _loadFavorites();
@@ -571,6 +578,7 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
+    contentBlocks.removeListener(_onBlockChanged);
     _authSubscription?.cancel();
     _profileSubscription?.cancel();
     super.dispose();
@@ -816,7 +824,7 @@ class HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final nearby = allRestaurants.where((r) => _matchesRestaurant(r, '', city)).toList()..sort(_compareRestaurants);
+    final nearby = visibleRestaurants.where((r) => _matchesRestaurant(r, '', city)).toList()..sort(_compareRestaurants);
     final hasLive = nearby.any((r) => !r.isDemo);
     final featured = nearby.where((r) => r.featured && !r.isDemo).take(2).toList();
     void browseFood() { dishQuery.value = ''; onOpenRestaurants(); }
@@ -982,7 +990,7 @@ class _RestaurantsPageState extends State<RestaurantsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final results = ([...allRestaurants.where((r) => !r.isExpired)]..sort((a,b){ final f=(b.featured?1:0).compareTo(a.featured?1:0); if(f!=0) return f; final da=distanceKm(a)??1e9; final db=distanceKm(b)??1e9; return da.compareTo(db); })).where((r) {
+    final results = ([...visibleRestaurants.where((r) => !r.isExpired)]..sort((a,b){ final f=(b.featured?1:0).compareTo(a.featured?1:0); if(f!=0) return f; final da=distanceKm(a)??1e9; final db=distanceKm(b)??1e9; return da.compareTo(db); })).where((r) {
       final matchesFilter = _filter == 'الكل' ||
           r.cuisine == _filter ||
           r.tags.contains(_filter);
@@ -1150,7 +1158,8 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
   late bool _isFavorite = widget.isFavorite;
   bool _liked = false;
   int _likeCount = 0;
-  final List<String> _comments = [];
+  final List<WainComment> _comments = [];
+  bool _publishingComment = false;
   final _commentController = TextEditingController();
 
   @override
@@ -1163,11 +1172,53 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
     final comments = await FirebaseServiceExtras.loadComments(widget.restaurant.id);
     final count = await FirebaseServiceExtras.likeCount(widget.restaurant.id);
     if (!mounted) return;
-    setState(() { _comments.addAll(comments); _likeCount = count; });
+    setState(() { _comments..clear()..addAll(comments); _likeCount = count; });
   }
 
   @override
   void dispose() { _commentController.dispose(); super.dispose(); }
+
+  Future<void> _report(String subject) async {
+    final accepted = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('إرسال بلاغ للإدارة'),
+      content: const Text('سيتم مراجعة المحتوى المبلّغ عنه من قبل الإدارة.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('إرسال البلاغ')),
+      ],
+    ));
+    if (accepted != true || !mounted) return;
+    if (FirebaseService.verifiedUser == null) {
+      final opened = await openSupportEmail('بلاغ وين نروح', subject);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(opened
+        ? 'أرسل الرسالة من تطبيق البريد لإكمال البلاغ.'
+        : 'سجّل الدخول للإبلاغ من التطبيق أو راسل $supportEmail.')));
+      return;
+    }
+    final ok = await FirebaseService.reportContent(subject);
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? 'وصل البلاغ للإدارة' : 'تعذر إرسال البلاغ، حاول مرة ثانية')));
+  }
+
+  Future<void> _block(String uid, {bool leavePage = false}) async {
+    if (uid.isEmpty || uid == FirebaseService.currentUser?.uid) return;
+    final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('حظر هذا المستخدم'),
+      content: const Text('راح تختفي منشوراته وتعليقاته من هذا الجهاز. تقدر تلغي الحظر من حسابي.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('حظر')),
+      ],
+    ));
+    if (confirmed != true || !mounted) return;
+    try {
+      await contentBlocks.block(uid);
+      if (!mounted) return;
+      if (leavePage) Navigator.pop(context);
+      else setState(() {});
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر حفظ الحظر')));
+    }
+  }
 
   void _toggle() {
     setState(() => _isFavorite = !_isFavorite);
@@ -1182,7 +1233,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          if (r.photoUrl != null)
+          if (!r.isDemo && r.photoUrl != null)
             ClipRRect(borderRadius: BorderRadius.circular(20),
                 child: Image.network(r.photoUrl!, height: 220, width: double.infinity, fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => const Center(child: Logo(size: 110))))
@@ -1201,7 +1252,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
               if (r.isDemo) ...[const SizedBox(width: 8), const DemoBadge()],
             ],
           ),
-          if (r.galleryUrls.isNotEmpty) ...[
+          if (!r.isDemo && r.galleryUrls.isNotEmpty) ...[
             const SizedBox(height: 16),
             _PhotoCarousel(urls: r.galleryUrls.take(10).toList()),
           ],
@@ -1237,7 +1288,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
           for (final item in r.menu)
             Card(
               child: ListTile(
-                leading: item.photoUrl != null
+                leading: !r.isDemo && item.photoUrl != null
                     ? ClipRRect(borderRadius: BorderRadius.circular(10),
                         child: Image.network(item.photoUrl!, width: 56, height: 56, fit: BoxFit.cover,
                             errorBuilder: (_, __, ___) => Icon(Icons.restaurant_menu, color: kDarkGold)))
@@ -1295,6 +1346,13 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
             ),
           ]),
           if (!r.isDemo) ...[
+          Wrap(spacing: 8, children: [
+            TextButton.icon(onPressed: () => _report('بلاغ عن مطعم: ${r.name} (restaurantId: ${r.id})'),
+              icon: const Icon(Icons.flag_outlined), label: const Text('الإبلاغ عن المطعم')),
+            if (r.ownerUid != null) TextButton(onPressed: () => _report('بلاغ عن صاحب مطعم: ${r.name} (uid: ${r.ownerUid}, restaurantId: ${r.id})'), child: const Text('الإبلاغ عن الناشر')),
+            if (r.ownerUid != null && r.ownerUid != FirebaseService.currentUser?.uid)
+              TextButton(onPressed: () => _block(r.ownerUid!, leavePage: true), child: const Text('حظر الناشر')),
+          ]),
           const SizedBox(height: 8),
           Row(
             children: [
@@ -1320,12 +1378,26 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
           const Text('التعليقات',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          if (_comments.isEmpty)
+          if (!_comments.any((c) => !contentBlocks.blocks(c.uid)))
             const Text('بعد ماكو تعليقات، كن أول من يعلّق.'),
-          for (final c in _comments)
+          for (final c in _comments.where((c) => !contentBlocks.blocks(c.uid)))
             Card(child: ListTile(
               leading: Icon(Icons.person_outline, color: kDarkGold),
-              title: Text(c),
+              title: Text(c.text),
+              trailing: PopupMenuButton<String>(
+                tooltip: 'خيارات التعليق',
+                onSelected: (action) {
+                  if (action == 'block') { _block(c.uid); }
+                  else if (action == 'user') { _report('بلاغ عن مستخدم (uid: ${c.uid}, restaurantId: ${r.id}, commentId: ${c.id})'); }
+                  else { _report('بلاغ عن تعليق (restaurantId: ${r.id}, commentId: ${c.id})'); }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'comment', child: Text('الإبلاغ عن التعليق')),
+                  if (c.uid.isNotEmpty) const PopupMenuItem(value: 'user', child: Text('الإبلاغ عن المستخدم')),
+                  if (c.uid.isNotEmpty && c.uid != FirebaseService.currentUser?.uid)
+                    const PopupMenuItem(value: 'block', child: Text('حظر المستخدم')),
+                ],
+              ),
             )),
           const SizedBox(height: 12),
           Row(
@@ -1343,7 +1415,7 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
               FilledButton.icon(
                 style: FilledButton.styleFrom(
                     backgroundColor: kGold, foregroundColor: Colors.black),
-                onPressed: () async {
+                onPressed: _publishingComment ? null : () async {
                   final text = _commentController.text.trim();
                   if (text.isEmpty) return;
                   if (FirebaseService.verifiedUser == null) {
@@ -1351,10 +1423,15 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
                         content: Text('سجّل دخول برقم الموبايل حتى تعلّق')));
                     return;
                   }
+                  if (text.length > 500) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('التعليق طويل، الحد 500 حرف.'))); return; }
+                  if (!await confirmContentRules(context) || !mounted || _publishingComment) return;
+                  setState(() => _publishingComment = true);
                   final ok = await FirebaseServiceExtras.addComment(r.id, text);
                   if (!mounted) return;
+                  setState(() => _publishingComment = false);
                   if (ok) {
-                    setState(() { _comments.insert(0, text); _commentController.clear(); });
+                    _commentController.clear();
+                    await _loadSocial();
                   } else {
                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                         content: Text('ما انحفظ التعليق، حاول مرة ثانية')));
@@ -1468,19 +1545,11 @@ class EveningCard extends StatelessWidget {
                 Text('${e.place} • ${e.dateLabel} • ${e.timeLabel}', style: TextStyle(color: kDarkGold)),
                 const SizedBox(height: 10),
                 Text(e.description, style: const TextStyle(height: 1.7)),
-                if (e.galleryUrls.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  _PhotoCarousel(urls: e.galleryUrls.take(5).toList()),
-                ],
               ]),
             ),
           ),
         ),
-        leading: e.galleryUrls.isNotEmpty
-            ? ClipRRect(borderRadius: BorderRadius.circular(12),
-                child: Image.network(e.galleryUrls.first, width: 52, height: 52, fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Icon(Icons.nightlife, color: kDarkGold)))
-            : CircleAvatar(
+        leading: CircleAvatar(
                 backgroundColor: kLightGold,
                 child: Icon(Icons.nightlife, color: kDarkGold),
               ),
@@ -1534,7 +1603,7 @@ class FavoritesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final restaurants =
-        allRestaurants.where((r) => favRestaurants.contains(r.id)).toList();
+        visibleRestaurants.where((r) => favRestaurants.contains(r.id)).toList();
     final evenings =
         demoEvenings.where((e) => favEvenings.contains(e.id)).toList();
 
@@ -1748,6 +1817,25 @@ class _AccountPageState extends State<AccountPage> {
     }
   }
 
+  Future<void> _requestDeletion() async {
+    final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('طلب حذف الحساب والبيانات'),
+      content: const Text('سيصل طلب حذف حسابك وبياناتك المرتبطة به إلى الإدارة للتحقق والتنفيذ. الحذف النهائي غير قابل للتراجع. إرسال الطلب لا يعني أن الحساب حُذف بعد.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('تأكيد طلب الحذف')),
+      ],
+    ));
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    final ok = await FirebaseService.requestAccountDeletion();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok
+      ? 'طلب الحذف عند الإدارة؛ تقدر تتابع الرد من مراسلة الإدارة.'
+      : 'تعذر إرسال طلب الحذف. راسل $supportEmail أو حاول مرة ثانية.')));
+  }
+
   Future<void> _signOut() async {
     setState(() { _busy = true; _error = null; });
     final ok = await FirebaseServiceExtras.signOut();
@@ -1806,7 +1894,7 @@ class _AccountPageState extends State<AccountPage> {
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  'النشر مجاني أول ${subscriptionSettings.freeMonths} أشهر، وبعدها اشتراك: ${subscriptionSettings.price}.\n${subscriptionSettings.paymentNote}',
+                  nativeAndroid ? 'إضافة المطاعم مجاناً خلال مرحلة الاختبار؛ الخدمات المدفوعة غير متاحة حالياً.' : 'النشر مجاني أول ${subscriptionSettings.freeMonths} أشهر، وبعدها اشتراك: ${subscriptionSettings.price}.\n${subscriptionSettings.paymentNote}',
                   style: const TextStyle(height: 1.6),
                 ),
               ),
@@ -1819,7 +1907,7 @@ class _AccountPageState extends State<AccountPage> {
               style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 14)),
             ),
             const SizedBox(height: 10),
-            OutlinedButton.icon(
+            if (!nativeAndroid) OutlinedButton.icon(
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RequestAdPage(ownerPhone: _signedInPhone!))),
               icon: const Icon(Icons.star_outline),
               label: const Text('طلب إعلان مميز / مدفوع'),
@@ -1829,7 +1917,7 @@ class _AccountPageState extends State<AccountPage> {
           if (_accountType != 'الإدارة') OutlinedButton.icon(
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => MessageAdminPage(from: _accountType, phone: _signedInPhone!))),
             icon: const Icon(Icons.mail_outline),
-            label: const Text('مراسلة الإدارة / الدفع'),
+            label: Text(nativeAndroid ? 'مراسلة الإدارة' : 'مراسلة الإدارة / الدفع'),
           ),
           const SizedBox(height: 10),
           OutlinedButton.icon(
@@ -1915,6 +2003,19 @@ class _AccountPageState extends State<AccountPage> {
         ),
         const SizedBox(height: 28),
         const Divider(),
+        TextButton.icon(onPressed: () async {
+          final ok = await launchUrl(Uri.parse(privacyUrl), mode: LaunchMode.externalApplication);
+          if (!ok && mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر فتح السياسة')));
+        }, icon: const Icon(Icons.privacy_tip_outlined), label: const Text('سياسة الخصوصية')),
+        if (FirebaseService.verifiedUser != null) TextButton.icon(
+          onPressed: _busy ? null : _requestDeletion,
+          icon: const Icon(Icons.delete_outline), label: const Text('طلب حذف الحساب والبيانات')),
+        if (contentBlocks.count > 0) TextButton.icon(
+          onPressed: () async {
+            try { await contentBlocks.clear(); if (mounted) setState(() {}); }
+            catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر إلغاء الحظر'))); }
+          }, icon: const Icon(Icons.block_outlined), label: const Text('إلغاء حظر المستخدمين على هذا الجهاز')),
+
         TextButton.icon(
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsPage())),
           icon: const Icon(Icons.notifications_outlined),
@@ -1972,11 +2073,11 @@ class _MessageAdminPageState extends State<MessageAdminPage> {
   @override Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('مراسلة الإدارة')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
-          Text('للدفع والاشتراك: ${subscriptionSettings.paymentNote}',
+          if (!nativeAndroid) Text('للدفع والاشتراك: ${subscriptionSettings.paymentNote}',
               style: const TextStyle(height: 1.6)),
-          if (subscriptionSettings.facebookUrl.isNotEmpty)
+          if (!nativeAndroid && subscriptionSettings.facebookUrl.isNotEmpty)
             Text('فيسبوك: ${subscriptionSettings.facebookUrl}'),
-          if (subscriptionSettings.instagramUrl.isNotEmpty)
+          if (!nativeAndroid && subscriptionSettings.instagramUrl.isNotEmpty)
             Text('إنستغرام: ${subscriptionSettings.instagramUrl}'),
           const SizedBox(height: 16),
           TextField(controller: _text, maxLines: 5,
@@ -2061,7 +2162,7 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
   @override Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('نشر مطعم')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
-          Text('النشر مجاني أول ${subscriptionSettings.freeMonths} أشهر. طلبك يروح للإدارة للمراجعة قبل ما يظهر بالتطبيق.',
+          Text(nativeAndroid ? 'طلبك يروح للإدارة للمراجعة قبل ما يظهر بالتطبيق. الإضافة مجانية خلال الاختبار.' : 'النشر مجاني أول ${subscriptionSettings.freeMonths} أشهر. طلبك يروح للإدارة للمراجعة قبل ما يظهر بالتطبيق.',
               style: const TextStyle(height: 1.6)),
           const SizedBox(height: 16),
           TextField(controller: _name, decoration: _field('اسم المطعم')),
@@ -2092,6 +2193,7 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: _uploading ? null : () async {
+              if (!await confirmContentRules(context) || !mounted) return;
               final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600);
               if (picked == null) return;
               setState(() => _uploading = true);
@@ -2142,6 +2244,7 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
                     const SnackBar(content: Text('دخّل اسم المطعم والمنطقة على الأقل')));
                 return;
               }
+              if (!await confirmContentRules(context) || !mounted) return;
               final submission = RestaurantSubmission(
                 Restaurant(
                   id: 'u${DateTime.now().millisecondsSinceEpoch}',
@@ -2640,6 +2743,7 @@ class _RatingStarsState extends State<_RatingStars> {
                     content: Text('سجّل دخول برقم الموبايل حتى تقيّم')));
                 return;
               }
+              if (!await confirmContentRules(context) || !mounted) return;
               setState(() => _mine = i);
               await FirebaseServiceMore.rateRestaurant(widget.restaurantId, i);
               final v = await FirebaseServiceMore.averageRating(widget.restaurantId);
@@ -2876,7 +2980,7 @@ class MapPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final restaurants = allRestaurants.where((r) => !r.isDemo && !r.isExpired && r.lat != null && r.lng != null && matchesDiscoveryCity(city, r.city ?? r.area)).toList();
+    final restaurants = visibleRestaurants.where((r) => !r.isDemo && !r.isExpired && r.lat != null && r.lng != null && matchesDiscoveryCity(city, r.city ?? r.area)).toList();
     final places = allHistoricalPlaces.where((h) => matchesDiscoveryCity(city, h.city)).toList();
     final cityCenter = city == null ? null : restaurants.isNotEmpty
         ? ll.LatLng(restaurants.first.lat!, restaurants.first.lng!)
@@ -3288,7 +3392,7 @@ class _DishesPageState extends State<DishesPage> {
   @override
   Widget build(BuildContext context) {
     final q = _query.trim();
-    final results = allRestaurants.where((r) {
+    final results = visibleRestaurants.where((r) {
       if (!_matchesRestaurant(r, q, widget.city)) return false;
       if (_maxKm != null && (distanceKm(r) == null || distanceKm(r)! > _maxKm!)) return false;
       if (_openNow && !isOpenNow(r)) return false;
@@ -3359,7 +3463,7 @@ class OffersPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final featured = allRestaurants.where((r) => r.featured && !r.isDemo && !r.isExpired).toList();
+    final featured = visibleRestaurants.where((r) => r.featured && !r.isDemo && !r.isExpired).toList();
     return _ResponsiveList(children: [
         const Text('العروض', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
         const SizedBox(height: 4),

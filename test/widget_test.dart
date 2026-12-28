@@ -84,7 +84,10 @@ void main() {
     // Flutter's native test runner cannot perform OAuth. The application
     // must clearly direct native users to the configured web flow.
     expect(find.textContaining('نسخة الويب فقط'), findsOneWidget);
-    final loginButton = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'دخول الإدارة باستخدام Google'));
+    final loginButton = tester.widget<FilledButton>(find.ancestor(
+      of: find.text('دخول الإدارة باستخدام Google'),
+      matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+    ));
     expect(loginButton.onPressed, isNull);
   });
 
