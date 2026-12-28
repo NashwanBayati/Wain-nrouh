@@ -230,6 +230,25 @@ class FirebaseService {
     }
   }
 
+  static Future<Map<String,Set<String>>?> loadOutingLists(String uid) async {
+    final user=verifiedUser;
+    if(user==null||user.uid!=uid||!await _isPhoneSession(user))return null;
+    try {
+      final doc=await _db.collection('users').doc(uid).get(const GetOptions(source:Source.server));
+      if(verifiedUser?.uid!=uid||!doc.exists)return null;
+      final raw=doc.data()?['outingLists'];
+      return {for(final key in ['want','visited','family','occasion','upcoming'])key:raw is Map&&raw[key] is List?(raw[key] as List).whereType<String>().toSet():<String>{}};
+    } catch (_) { return null; }
+  }
+  static Future<bool> updateOutingList(String uid,String key,String id,bool add) async {
+    final user=verifiedUser;
+    if(user==null||user.uid!=uid||!['want','visited','family','occasion','upcoming'].contains(key)||!await _isPhoneSession(user))return false;
+    try {
+      await _db.collection('users').doc(uid).update({'outingLists.$key':add?FieldValue.arrayUnion([id]):FieldValue.arrayRemove([id])});
+      return verifiedUser?.uid==uid;
+    }catch(_){return false;}
+  }
+
   static Future<bool> requestAccountDeletion() async {
     final user = verifiedUser;
     if (user == null || !await _isPhoneSession(user)) return false;
@@ -304,18 +323,18 @@ class FirebaseService {
     }
   }
 
-  static Future<List<Map<String, dynamic>>> loadPublishedRestaurants() async {
-    if (!ready) return [];
-    try {
-      final snap = await _db
-          .collection('restaurants')
-          .where('status', isEqualTo: 'published')
-          .get();
-      return snap.docs.map((d) => {...d.data(), 'id': d.id}).toList();
-    } catch (_) {
-      return [];
-    }
+  static Future<List<Map<String,dynamic>>> loadPublishedRestaurants() async {
+    if(!ready) throw StateError('Firebase unavailable');
+    final snap=await _db.collection('restaurants').where('status',isEqualTo:'published').get(const GetOptions(source:Source.server));
+    return snap.docs.map((d)=>{...d.data(),'id':d.id}).toList();
   }
+  static Stream<List<Map<String,dynamic>>> get publishedRestaurantChanges => !ready?const Stream.empty():_db.collection('restaurants').where('status',isEqualTo:'published').snapshots(includeMetadataChanges:true).where((snap)=>!snap.metadata.isFromCache).map((snap)=>snap.docs.map((d)=>{...d.data(),'id':d.id}).toList());
+  static Future<bool> isBanned() async {
+    final user=verifiedUser;if(user==null)return false;
+    final doc=await _db.collection('bannedUsers').doc(user.uid).get(const GetOptions(source:Source.server));
+    return verifiedUser?.uid==user.uid&&doc.exists;
+  }
+
 }
 
 class WainComment {
@@ -418,6 +437,33 @@ extension FirebaseServiceMore on FirebaseService {
     } catch (_) { return false; }
   }
 
+  static Future<bool> rateExperience(String restaurantId, Map<String,int> scores) async {
+    final user = FirebaseService.verifiedUser;
+    if (!FirebaseService.ready || user == null || scores.length != 6 || scores.values.any((v) => v < 1 || v > 5)) return false;
+    try {
+      final stars = (scores.values.reduce((a,b)=>a+b)/scores.length).round();
+      // Play 1.0.0 replaces the overall rating document. Keep detailed scores
+      // separately so old clients cannot accidentally overwrite them.
+      final db=FirebaseFirestore.instance;
+      final restaurant=db.collection('restaurants').doc(restaurantId);
+      final batch=db.batch();
+      batch.set(restaurant.collection('ratings').doc(user.uid),{'stars':stars,'createdAt':FieldValue.serverTimestamp()});
+      batch.set(restaurant.collection('experienceRatings').doc(user.uid),{'aspects':scores,'createdAt':FieldValue.serverTimestamp()});
+      await batch.commit();
+      return FirebaseService.verifiedUser?.uid == user.uid;
+    } catch (_) { return false; }
+  }
+  static Future<Map<String,double>> averageExperience(String restaurantId) async {
+    if (!FirebaseService.ready) return {};
+    try {
+      final rows = await FirebaseFirestore.instance.collection('restaurants').doc(restaurantId).collection('experienceRatings').get();
+      final totals = <String,int>{}, counts = <String,int>{};
+      for(final row in rows.docs){final aspects=row.data()['aspects'];if(aspects is! Map)continue;
+        for(final key in ['food','clean','service','price','mood','family']){final v=aspects[key];if(v is int&&v>=1&&v<=5){totals[key]=(totals[key]??0)+v;counts[key]=(counts[key]??0)+1;}}}
+      return {for(final k in totals.keys)k:totals[k]!/counts[k]!};
+    } catch (_) { return {}; }
+  }
+
   static Future<double> averageRating(String restaurantId) async {
     if (!FirebaseService.ready) return 0;
     try {
@@ -483,12 +529,9 @@ extension FirebaseServiceValidity on FirebaseService {
 extension FirebaseServiceMessages on FirebaseService {
   /// Admin inbox: real user messages from Firestore, newest first.
   static Future<List<Map<String, dynamic>>> loadAdminMessages() async {
-    if (!await FirebaseService.isVerifiedAdmin()) return [];
-    try {
-      final snap = await FirebaseFirestore.instance.collection('adminMessages')
-          .orderBy('createdAt', descending: true).limit(100).get();
-      return snap.docs.map((d) => {...d.data(), 'id': d.id}).toList();
-    } catch (_) { return []; }
+    if (!await FirebaseService.isVerifiedAdmin()) throw StateError('Admin not verified');
+    final snap=await FirebaseFirestore.instance.collection('adminMessages').orderBy('createdAt',descending:true).limit(100).get(const GetOptions(source:Source.server));
+    return snap.docs.map((d)=>{...d.data(),'id':d.id}).toList();
   }
 
   /// Admin reply stored on the message itself, so the sender sees it in-app.
@@ -537,4 +580,140 @@ class PhoneCodeSession {
   PhoneCodeSession(this.confirm, {this.requiresCode = true});
   final Future<void> Function(String) confirm;
   final bool requiresCode;
+}
+
+/// Review photographs are staged privately during upload, then published
+/// immediately on completion. Administrators moderate published content. No download token or
+/// arbitrary external image URL is written to the public document.
+class ExperiencePhotoService {
+  static const maxBytes = 3 * 1024 * 1024;
+  static CollectionReference<Map<String,dynamic>> get _photos => FirebaseFirestore.instance.collection('experiencePhotos');
+  static Reference _image(String id) => FirebaseStorage.instance.ref('experiencePhotos/$id/image');
+  static String? imageContentType(Uint8List bytes) {
+    if(bytes.length < 12 || bytes.length >= maxBytes) return null;
+    if(bytes[0]==255&&bytes[1]==216&&bytes[2]==255) return 'image/jpeg';
+    if(bytes[0]==137&&bytes[1]==80&&bytes[2]==78&&bytes[3]==71&&bytes[4]==13&&bytes[5]==10&&bytes[6]==26&&bytes[7]==10) return 'image/png';
+    if(String.fromCharCodes(bytes.take(4))=='RIFF'&&String.fromCharCodes(bytes.skip(8).take(4))=='WEBP') return 'image/webp';
+    return null;
+  }
+  static Future<bool> submit(String restaurantId, Uint8List bytes) async {
+    final user=FirebaseService.verifiedUser;
+    final type=imageContentType(bytes);
+    if(!FirebaseService.ready||user==null||type==null)return false;
+    final doc=_photos.doc();
+    try {
+      await doc.set({'restaurantId':restaurantId,'uid':user.uid,'status':'pending','ready':false,'createdAt':FieldValue.serverTimestamp()});
+      if(FirebaseService.verifiedUser?.uid!=user.uid)return false;
+      await _image(doc.id).putData(bytes,SettableMetadata(contentType:type));
+      if(FirebaseService.verifiedUser?.uid!=user.uid)return false;
+      await doc.update({'ready':true,'status':'approved'});
+      return true;
+    } catch (_) {
+      // Best-effort removal; a failed staged upload never becomes public.
+      if(FirebaseService.verifiedUser?.uid==user.uid){try{await _image(doc.id).delete();}catch(_){}try{await doc.delete();}catch(_){}}
+      return false;
+    }
+  }
+  static List<Map<String,dynamic>> _rows(QuerySnapshot<Map<String,dynamic>> snap)=>snap.docs.map((d)=>{...d.data(),'id':d.id}).toList();
+  static Future<List<Map<String,dynamic>>> listApproved(String restaurantId) async {
+    if(!FirebaseService.ready)return [];
+    final result=await _photos.where('restaurantId',isEqualTo:restaurantId).where('status',isEqualTo:'approved').limit(40).get();
+    return _rows(result);
+  }
+  static Future<List<Map<String,dynamic>>> listMine(String restaurantId) async {
+    final uid=FirebaseService.verifiedUser?.uid;
+    if(!FirebaseService.ready||uid==null)return [];
+    final rows=_rows(await _photos.where('restaurantId',isEqualTo:restaurantId).where('uid',isEqualTo:uid).limit(40).get());
+    return FirebaseService.verifiedUser?.uid==uid?rows:[];
+  }
+  static Future<List<Map<String,dynamic>>> recent() async {
+    if(!await FirebaseService.isVerifiedAdmin())throw StateError('Admin not verified');
+    return _rows(await _photos.orderBy('createdAt',descending:true).limit(100).get(const GetOptions(source:Source.server)));
+  }
+  static Future<Uint8List?> download(String id) async {try{return await _image(id).getData(maxBytes);}catch(_){return null;}}
+  static Future<bool> approve(String id) async {
+    if(!await FirebaseService.isVerifiedAdmin())return false;
+    try{await _photos.doc(id).update({'status':'approved'});return true;}catch(_){return false;}
+  }
+  static Future<bool> remove(String id) async {
+    if(!FirebaseService.ready||FirebaseService.currentUser==null)return false;
+    try {
+      try{await _image(id).delete();}on FirebaseException catch(e){if(e.code!='object-not-found')rethrow;}
+      await _photos.doc(id).delete();return true;
+    }catch(_){return false;}
+  }
+}
+
+/// Administration always uses the verified Google registry and live server data.
+class AdminManagementService {
+  static FirebaseFirestore get _db=>FirebaseFirestore.instance;
+  static Future<void> _requireAdmin() async {if(!await FirebaseService.isVerifiedAdmin())throw StateError('Admin not verified');}
+  static Future<Map<String,int>> dashboard() async {
+    await _requireAdmin();
+    final since=Timestamp.fromDate(DateTime.now().toUtc().subtract(const Duration(days:7)));
+    final queries=<String,Query<Map<String,dynamic>>>{
+      'users':_db.collection('users').where('accountType',whereIn:['visitor','owner']),
+      'visitors':_db.collection('users').where('accountType',isEqualTo:'visitor'),
+      'owners':_db.collection('users').where('accountType',isEqualTo:'owner'),
+      'newUsers':_db.collection('users').where('createdAt',isGreaterThanOrEqualTo:since),
+      'banned':_db.collection('bannedUsers'),
+      'published':_db.collection('restaurants').where('status',isEqualTo:'published'),
+      'pending':_db.collection('restaurants').where('status',isEqualTo:'pending'),
+      'removed':_db.collection('restaurants').where('status',isEqualTo:'removed'),
+      'newRestaurants':_db.collection('restaurants').where('createdAt',isGreaterThanOrEqualTo:since),
+      'photos':_db.collection('experiencePhotos').where('status',isEqualTo:'approved'),
+      'reports':_db.collection('adminMessages').where('fromType',isEqualTo:'بلاغ محتوى').where('read',isEqualTo:false),
+      'messages':_db.collection('adminMessages').where('read',isEqualTo:false),
+      'ads':_db.collection('adRequests').where('status',isEqualTo:'pending'),
+      'events':_db.collection('evenings').where('status',isEqualTo:'published'),
+    };
+    // Counts are server aggregations. Do not fetch every private user document.
+    final result=await Future.wait(queries.entries.map((entry)async{try{final snap=await entry.value.count().get();return MapEntry(entry.key,snap.count??0);}catch(_){return MapEntry(entry.key,-1);}}));
+    await _requireAdmin();return Map.fromEntries(result);
+  }
+  static Future<List<Map<String,dynamic>>> page(String path,{String? after}) async {
+    await _requireAdmin();
+    // Only the explicit management collections are reachable from this helper.
+    if(!['users','restaurants','evenings','adRequests','experiencePhotos'].contains(path)&&!RegExp(r'^restaurants/[^/]+/comments$').hasMatch(path))throw ArgumentError('Invalid collection');
+    Query<Map<String,dynamic>> q=_db.collection(path).orderBy(FieldPath.documentId).limit(30);
+    if(after!=null)q=q.startAfter([after]);
+    final snap=await q.get(const GetOptions(source:Source.server));
+    await _requireAdmin();
+    return snap.docs.map((d)=>{...d.data(),'id':d.id}).toList();
+  }
+  static Future<Map<String,dynamic>?> findUser(String query) async {
+    await _requireAdmin();
+    // Exact ID or exact Firebase verified phone; no ambiguous bulk searches.
+    final phone=query.trim().replaceAll(' ','');
+    if(phone.startsWith('+')){final snap=await _db.collection('users').where('phone',isEqualTo:phone).limit(2).get(const GetOptions(source:Source.server));if(snap.docs.length!=1)return null;return {...snap.docs.single.data(),'id':snap.docs.single.id};}
+    if(phone.isEmpty||phone.contains('/'))return null;
+    final doc=await _db.collection('users').doc(phone).get(const GetOptions(source:Source.server));return doc.exists?{...doc.data()!,'id':doc.id}:null;
+  }
+  static Future<Set<String>> bannedIds(Iterable<String> ids) async {
+    await _requireAdmin();
+    final states=await Future.wait(ids.map((id)async=>(await _db.collection('bannedUsers').doc(id).get(const GetOptions(source:Source.server))).exists?id:null));
+    return states.whereType<String>().toSet();
+  }
+  static void _log(WriteBatch batch,String action,String path) {batch.set(_db.collection('moderationLogs').doc(),{'byUid':FirebaseService.currentUser!.uid,'action':action,'target':path,'createdAt':FieldValue.serverTimestamp()});}
+  static Future<void> ban(String uid,String reason,bool banned) async {
+    await _requireAdmin();if(uid==FirebaseService.currentUser?.uid)throw StateError('Cannot ban current admin');
+    final ref=_db.collection('bannedUsers').doc(uid),batch=_db.batch();
+    if(banned){batch.set(ref,{'reason':reason.trim(),'byUid':FirebaseService.currentUser!.uid,'createdAt':FieldValue.serverTimestamp()});}else{batch.delete(ref);}
+    _log(batch,banned?'ban':'unban','users/$uid');await batch.commit();
+  }
+  static Future<void> status(String path,String id,String value) async {
+    await _requireAdmin();
+    if(!['restaurants','evenings','adRequests'].contains(path)||!['published','removed','rejected','approved'].contains(value))throw ArgumentError('Invalid status');
+    final batch=_db.batch();batch.update(_db.collection(path).doc(id),{'status':value,'moderatedAt':FieldValue.serverTimestamp()});_log(batch,value,'$path/$id');await batch.commit();
+  }
+  static Future<void> featured(String id,bool value) async {
+    await _requireAdmin();final batch=_db.batch();batch.update(_db.collection('restaurants').doc(id),{'featured':value});_log(batch,value?'feature':'unfeature','restaurants/$id');await batch.commit();
+  }
+  static Future<void> validity(String id,int months) async {
+    await _requireAdmin();final ref=_db.collection('restaurants').doc(id);final snap=await ref.get(const GetOptions(source:Source.server));final raw=snap.data()?['validUntil'];final now=DateTime.now();final current=raw is Timestamp?raw.toDate():now;final start=current.isAfter(now)?current:now;
+    final batch=_db.batch();batch.update(ref,{'validUntil':Timestamp.fromDate(DateTime(start.year,start.month+months,start.day))});_log(batch,'extend_$months','restaurants/$id');await batch.commit();
+  }
+  static Future<void> deleteComment(String restaurantId,String commentId) async {
+    await _requireAdmin();final path='restaurants/$restaurantId/comments/$commentId';final batch=_db.batch();batch.delete(_db.doc(path));_log(batch,'delete_comment',path);await batch.commit();
+  }
 }

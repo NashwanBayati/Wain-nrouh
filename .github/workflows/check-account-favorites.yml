@@ -18,6 +18,11 @@ jobs:
       - run: flutter analyze --no-fatal-warnings --no-fatal-infos
       - run: flutter test
       - run: flutter build web --release --base-href /Wain-nrouh/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wain-outing-web-preview
+          path: build/web
+          if-no-files-found: error
   firebase-rules:
     runs-on: ubuntu-latest
     steps:
