@@ -7,7 +7,7 @@ import {
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  collection, doc, getDoc, getDocs, getCountFromServer, deleteDoc, limit, query, serverTimestamp, setDoc, updateDoc, where,
+  collection, doc, getDoc, getDocs, getCountFromServer, deleteDoc, writeBatch, limit, query, serverTimestamp, setDoc, updateDoc, where,
 } from 'firebase/firestore';
 import { ref, uploadBytes, getBytes } from 'firebase/storage';
 
@@ -154,16 +154,25 @@ test('account-deletion request is visible to the verified requester and admin on
   await assertSucceeds(updateDoc(doc(adminDb,'adminMessages',id),{read:true,replyText:'تم استلام الطلب'}));
 });
 
-test('experience aspects validate all six scores and keep ratings owner-scoped', async () => {
+test('new detailed ratings survive legacy Android overall-star replacement', async () => {
   const db = ordinary().firestore();
   const own = doc(db, 'restaurants/public-one/ratings/ordinary');
+  const detailed = doc(db, 'restaurants/public-one/experienceRatings/ordinary');
   const aspects = {food:5,clean:4,service:4,price:3,mood:5,family:4};
-  await assertSucceeds(setDoc(own,{stars:4,aspects}));
-  await assertFails(setDoc(own,{stars:4,aspects:{...aspects,food:6}}));
-  await assertFails(setDoc(own,{stars:4,aspects:{...aspects,privateData:'hidden'}}));
-  await assertFails(setDoc(own,{stars:4,aspects:{food:5}}));
-  await assertFails(setDoc(doc(db,'restaurants/public-one/ratings/owner'),{stars:4,aspects}));
-  await assertSucceeds(setDoc(own,{stars:3})); // legacy client compatibility
+  // New web performs both writes in a single batch; the old app uses setDoc only on ratings.
+  const batch=writeBatch(db);
+  batch.set(own,{stars:4,createdAt:serverTimestamp()});
+  batch.set(detailed,{aspects,createdAt:serverTimestamp()});
+  await assertSucceeds(batch.commit());
+  await assertFails(setDoc(detailed,{aspects:{...aspects,food:6},createdAt:serverTimestamp()}));
+  await assertFails(setDoc(detailed,{aspects:{...aspects,privateData:'hidden'},createdAt:serverTimestamp()}));
+  await assertFails(setDoc(detailed,{aspects:{food:5},createdAt:serverTimestamp()}));
+  await assertFails(setDoc(doc(db,'restaurants/public-one/experienceRatings/owner'),{aspects,createdAt:serverTimestamp()}));
+  await assertSucceeds(setDoc(own,{stars:3,createdAt:serverTimestamp()}));
+  assert.deepEqual((await assertSucceeds(getDoc(detailed))).data().aspects,aspects);
+  assert.equal((await assertSucceeds(getDoc(own))).data().stars,3);
+  await assertSucceeds(setDoc(own,{stars:5,createdAt:serverTimestamp()}));
+  assert.deepEqual((await assertSucceeds(getDoc(detailed))).data().aspects,aspects);
 });
 
 test('visitor photos publish directly after upload, staging is private and bytes immutable', async () => {
@@ -208,6 +217,7 @@ test('visitor photos publish directly after upload, staging is private and bytes
    await assertFails(setDoc(doc(db,'restaurants/ban-new'),restaurant('pending','owner')));
    await assertFails(setDoc(doc(db,'restaurants/public-one/comments/banned'),{uid:'owner',text:'blocked'}));
    await assertFails(setDoc(doc(db,'restaurants/public-one/ratings/owner'),{stars:5}));
+   await assertFails(setDoc(doc(db,'restaurants/public-one/experienceRatings/owner'),{aspects:{food:5,clean:5,service:5,price:5,mood:5,family:5},createdAt:serverTimestamp()}));
    await assertFails(setDoc(doc(db,'restaurants/public-one/likes/owner'),{createdAt:serverTimestamp()}));
    await assertFails(setDoc(doc(db,'experiencePhotos/banned'),{restaurantId:'public-one',uid:'owner',status:'pending',ready:false,createdAt:serverTimestamp()}));
    await assertFails(uploadBytes(ref(owner().storage(),'restaurants/owner/banned.jpg'),new Uint8Array([255,216,255]),{contentType:'image/jpeg'}));

@@ -442,15 +442,21 @@ extension FirebaseServiceMore on FirebaseService {
     if (!FirebaseService.ready || user == null || scores.length != 6 || scores.values.any((v) => v < 1 || v > 5)) return false;
     try {
       final stars = (scores.values.reduce((a,b)=>a+b)/scores.length).round();
-      await FirebaseFirestore.instance.collection('restaurants').doc(restaurantId)
-        .collection('ratings').doc(user.uid).set({'stars':stars,'aspects':scores,'createdAt':FieldValue.serverTimestamp()}, SetOptions(merge:true));
+      // Play 1.0.0 replaces the overall rating document. Keep detailed scores
+      // separately so old clients cannot accidentally overwrite them.
+      final db=FirebaseFirestore.instance;
+      final restaurant=db.collection('restaurants').doc(restaurantId);
+      final batch=db.batch();
+      batch.set(restaurant.collection('ratings').doc(user.uid),{'stars':stars,'createdAt':FieldValue.serverTimestamp()});
+      batch.set(restaurant.collection('experienceRatings').doc(user.uid),{'aspects':scores,'createdAt':FieldValue.serverTimestamp()});
+      await batch.commit();
       return FirebaseService.verifiedUser?.uid == user.uid;
     } catch (_) { return false; }
   }
   static Future<Map<String,double>> averageExperience(String restaurantId) async {
     if (!FirebaseService.ready) return {};
     try {
-      final rows = await FirebaseFirestore.instance.collection('restaurants').doc(restaurantId).collection('ratings').get();
+      final rows = await FirebaseFirestore.instance.collection('restaurants').doc(restaurantId).collection('experienceRatings').get();
       final totals = <String,int>{}, counts = <String,int>{};
       for(final row in rows.docs){final aspects=row.data()['aspects'];if(aspects is! Map)continue;
         for(final key in ['food','clean','service','price','mood','family']){final v=aspects[key];if(v is int&&v>=1&&v<=5){totals[key]=(totals[key]??0)+v;counts[key]=(counts[key]??0)+1;}}}

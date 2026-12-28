@@ -85,9 +85,18 @@ service cloud.firestore {
       allow read: if isAdmin() || restaurantPublished(id);
       allow create, update: if canContribute() && restaurantPublished(id) && request.auth.uid == uid
         && request.resource.data.stars is int
-        && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
-        && (!('aspects' in request.resource.data) || validAspects(request.resource.data.aspects));
+        && request.resource.data.stars >= 1 && request.resource.data.stars <= 5;
       allow delete: if verifiedPhone() && request.auth.uid == uid;
+    }
+    // Store detailed ratings independently of the overall document used by Play 1.0.0.
+    match /restaurants/{id}/experienceRatings/{uid} {
+      allow read: if isAdmin() || restaurantPublished(id);
+      allow create, update: if canContribute() && restaurantPublished(id) && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['aspects','createdAt'])
+        && request.resource.data.keys().hasAll(['aspects','createdAt'])
+        && request.resource.data.createdAt == request.time
+        && validAspects(request.resource.data.aspects);
+      allow delete: if isAdmin() || (verifiedPhone() && request.auth.uid == uid);
     }
     match /restaurants/{id}/likes/{uid} {
       allow read: if isAdmin() || restaurantPublished(id);
