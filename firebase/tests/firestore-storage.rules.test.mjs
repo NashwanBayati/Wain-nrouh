@@ -153,3 +153,15 @@ test('account-deletion request is visible to the verified requester and admin on
   await assertFails(setDoc(doc(env.unauthenticatedContext().firestore(),'adminMessages','guest'),{fromUid:'ordinary',text:'forged'}));
   await assertSucceeds(updateDoc(doc(adminDb,'adminMessages',id),{read:true,replyText:'تم استلام الطلب'}));
 });
+
+test('experience aspects validate all six scores and keep ratings owner-scoped', async () => {
+  const db = ordinary().firestore();
+  const own = doc(db, 'restaurants/public-one/ratings/ordinary');
+  const aspects = {food:5,clean:4,service:4,price:3,mood:5,family:4};
+  await assertSucceeds(setDoc(own,{stars:4,aspects}));
+  await assertFails(setDoc(own,{stars:4,aspects:{...aspects,food:6}}));
+  await assertFails(setDoc(own,{stars:4,aspects:{...aspects,privateData:'hidden'}}));
+  await assertFails(setDoc(own,{stars:4,aspects:{food:5}}));
+  await assertFails(setDoc(doc(db,'restaurants/public-one/ratings/owner'),{stars:4,aspects}));
+  await assertSucceeds(setDoc(own,{stars:3})); // legacy client compatibility
+});

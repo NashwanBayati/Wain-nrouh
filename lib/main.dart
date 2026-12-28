@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' show User;
@@ -7,6 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:url_launcher/url_launcher.dart';
 
@@ -17,6 +19,8 @@ import 'firebase_service.dart';
 import 'guest_favorites_store.dart';
 import 'logo_data.dart';
 import 'release_safety.dart';
+
+part 'outing_planner.dart';
 
 /// «وين نروح» — دليل مطاعم وأماكن وأمسيات.
 /// النسخة الأساسية: بيانات تجريبية موسومة بوضوح، تُستبدل لاحقًا ببيانات حقيقية
@@ -148,6 +152,7 @@ class Restaurant {
     this.kidsFriendly = false,
     this.outdoorSeating = false,
     this.hasBooking = false,
+    this.averagePriceIqd,
   });
 
   final String id;
@@ -175,6 +180,7 @@ class Restaurant {
   final bool hasParking;
   final bool kidsFriendly;
   final bool outdoorSeating;
+  final int? averagePriceIqd;
   final bool hasBooking;
   final DateTime? validUntil; // مدى الصلاحية يحدده الأدمن
   bool get isExpired => validUntil != null && DateTime.now().isAfter(validUntil!);
@@ -185,7 +191,7 @@ class Restaurant {
         hasDelivery: hasDelivery, familyFriendly: familyFriendly,
         hours: hours, phone: phone, menu: menu, tags: tags,
         featured: featured ?? this.featured, ownerUid: ownerUid, isDemo: isDemo, city: city,
-        lat: lat, lng: lng, photoUrl: photoUrl, galleryUrls: galleryUrls, hasEvenings: hasEvenings, groupsFriendly: groupsFriendly, hasParking: hasParking, kidsFriendly: kidsFriendly, outdoorSeating: outdoorSeating, hasBooking: hasBooking, validUntil: validUntil ?? this.validUntil,
+        lat: lat, lng: lng, photoUrl: photoUrl, galleryUrls: galleryUrls, hasEvenings: hasEvenings, groupsFriendly: groupsFriendly, hasParking: hasParking, kidsFriendly: kidsFriendly, outdoorSeating: outdoorSeating, hasBooking: hasBooking, averagePriceIqd: averagePriceIqd, validUntil: validUntil ?? this.validUntil,
       );
 }
 
@@ -405,6 +411,7 @@ Restaurant? publishedRestaurant(Map<String, dynamic> data) {
     hasParking: data['hasParking'] == true, kidsFriendly: data['kidsFriendly'] == true,
     outdoorSeating: data['outdoorSeating'] == true, hasBooking: data['hasBooking'] == true,
     featured: data['featured'] == true,
+    averagePriceIqd: data['averagePriceIqd'] is int && data['averagePriceIqd'] > 0 ? data['averagePriceIqd'] as int : null,
     lat: hasCoordinates ? rawLat.toDouble() : null,
     lng: hasCoordinates ? rawLng.toDouble() : null,
     photoUrl: _textField(data['photoUrl']).isEmpty ? null : _textField(data['photoUrl']),
@@ -877,6 +884,8 @@ class HomePage extends StatelessWidget {
         Expanded(child: _BigCard(icon: Icons.nightlife_outlined, title: 'أمسيات', subtitle: 'فعاليات وطلعات', onTap: onOpenEvenings)),
       ]),
       const SizedBox(height: 10),
+      _BigCard(icon: Icons.auto_awesome, title: 'وين نروح الليلة؟', subtitle: 'شنو جوّك؟ اختار لي المكان الأنسب', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OutingPlannerPage(city: city, favorites: favRestaurants, onToggle: onToggleRestaurant)))),
+      const SizedBox(height: 10),
       Row(children: [
         Expanded(child: _BigCard(icon: Icons.account_balance_outlined, title: 'أماكن تاريخية', subtitle: 'استكشف العراق',
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HistoricalPlacesPage())))),
@@ -1092,7 +1101,7 @@ class _RestaurantCardState extends State<RestaurantCard> {
           Text('${r.cuisine} • ${r.area.isNotEmpty ? r.area : 'العنوان غير محدد'}', style: TextStyle(color: kMuted, height: 1.4)),
           const SizedBox(height: 8),
           Wrap(spacing: 12, runSpacing: 8, children: [
-            _RestaurantMeta(Icons.payments_outlined, r.priceLevel == '—' ? 'السعر غير محدد' : 'الأسعار: ${r.priceLevel}'),
+            _RestaurantMeta(Icons.payments_outlined, r.averagePriceIqd != null ? '${r.averagePriceIqd} د.ع / شخص تقريباً' : (r.priceLevel == '—' ? 'السعر غير محدد' : 'الأسعار: ${r.priceLevel}')),
             if (distance != null) _RestaurantMeta(Icons.place_outlined, '${distance.toStringAsFixed(1)} كم'),
             if (open != null) _RestaurantMeta(Icons.schedule_outlined, open ? 'مفتوح حسب الدوام' : 'مغلق حسب الدوام')
             else if (!r.isDemo) const _RestaurantMeta(Icons.schedule_outlined, 'الدوام غير مؤكد'),
@@ -1144,10 +1153,12 @@ class RestaurantDetailPage extends StatefulWidget {
     required this.restaurant,
     required this.isFavorite,
     required this.onToggleFavorite,
+    this.showFavorite = true,
   });
 
   final Restaurant restaurant;
   final bool isFavorite;
+  final bool showFavorite;
   final VoidCallback onToggleFavorite;
 
   @override
@@ -1272,13 +1283,15 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
           _InfoRow(Icons.nightlife_outlined, 'أمسيات في المطعم',
               r.hasEvenings ? 'توجد أمسيات' : 'لا توجد أمسيات'),
           _InfoRow(Icons.family_restroom_outlined, 'عائلي',
-              r.familyFriendly ? 'مناسب للعائلات' : 'قعدة هادئة'),
+              r.familyFriendly ? 'مناسب للعائلات' : 'غير محدد'),
           _InfoRow(Icons.schedule_outlined, 'أوقات الدوام', r.hours),
+          _InfoRow(Icons.payments_outlined, 'متوسط سعر الشخص', r.averagePriceIqd == null ? 'غير محدد' : '${r.averagePriceIqd} د.ع (تقريبي)'),
           _InfoRow(Icons.payments_outlined, 'الأسعار', r.priceLevel),
+          if (r.tags.isNotEmpty) _InfoRow(Icons.chair_outlined, 'الأجواء', r.tags.join('، ')),
           _InfoRow(Icons.groups_outlined, 'مناسب للمجموعات', r.groupsFriendly ? 'نعم' : 'لا'),
-          _InfoRow(Icons.local_parking_outlined, 'مواقف سيارات', r.hasParking ? 'متوفرة' : 'غير متوفرة'),
+          _InfoRow(Icons.local_parking_outlined, 'مواقف سيارات', r.hasParking ? 'متوفرة' : 'غير مؤكد'),
           _InfoRow(Icons.child_friendly_outlined, 'مناسب للأطفال', r.kidsFriendly ? 'نعم' : 'لا'),
-          _InfoRow(Icons.deck_outlined, 'جلسات خارجية', r.outdoorSeating ? 'حديقة / تراس' : 'داخلية'),
+          _InfoRow(Icons.deck_outlined, 'جلسات خارجية', r.outdoorSeating ? 'حديقة / تراس' : 'غير محدد'),
           _InfoRow(Icons.event_seat_outlined, 'حجز طاولة', r.hasBooking ? 'متوفر' : 'غير متوفر'),
           if (!r.isDemo && r.phone.isNotEmpty) _InfoRow(Icons.phone_outlined, 'التواصل', r.phone),
           const SizedBox(height: 20),
@@ -1313,8 +1326,8 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
                   label: const Text('اتصال / حجز'),
                 ),
               ),
-              const SizedBox(width: 12),
-              OutlinedButton.icon(
+              if (widget.showFavorite) const SizedBox(width: 12),
+              if (widget.showFavorite) OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                     foregroundColor: kDarkGold,
                     side: BorderSide(color: kGold)),
@@ -1325,8 +1338,9 @@ class _RestaurantDetailPageState extends State<RestaurantDetailPage> {
               ),
             ],
           ),
+          if (!r.isDemo) OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OutingListsPage(initialRestaurant: r))), icon: const Icon(Icons.bookmark_add_outlined), label: const Text('احفظ في قائمة سهرتي')),
           const SizedBox(height: 16),
-          if (!r.isDemo) _RatingStars(restaurantId: r.id),
+          if (!r.isDemo) RestaurantExperience(restaurantId: r.id),
           const SizedBox(height: 8),
           Wrap(spacing: 10, runSpacing: 10, children: [
             if (!r.isDemo && r.lat != null && r.lng != null)
@@ -1610,6 +1624,7 @@ class FavoritesPage extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
+        OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OutingListsPage())), icon: const Icon(Icons.bookmarks_outlined), label: const Text('قائمة سهرتي')),
         const Text('المفضلة',
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
         Text(FirebaseService.verifiedUser == null
@@ -2155,10 +2170,13 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
   bool _groups = false, _parking = false, _kids = false, _outdoor = false, _booking = false;
   String? _photoUrl;
   final _galleryLinks = TextEditingController();
+  final _averagePrice = TextEditingController();
+  final Set<String> _moods = {};
+  double? _restaurantLat, _restaurantLng;
   final _dishName = TextEditingController(), _dishDesc = TextEditingController(),
       _dishPrice = TextEditingController(), _dishPhoto = TextEditingController();
   bool _uploading = false, _sending = false;
-  @override void dispose() { for (final c in [_name,_cuisine,_area,_desc,_hours,_phone,_galleryLinks,_dishName,_dishDesc,_dishPrice,_dishPhoto]) c.dispose(); super.dispose(); }
+  @override void dispose() { for (final c in [_name,_cuisine,_area,_desc,_hours,_phone,_galleryLinks,_averagePrice,_dishName,_dishDesc,_dishPrice,_dishPhoto]) c.dispose(); super.dispose(); }
   @override Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('نشر مطعم')),
         body: ListView(padding: const EdgeInsets.all(20), children: [
@@ -2172,6 +2190,11 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
           TextField(controller: _area, decoration: _field('المنطقة / العنوان')),
           const SizedBox(height: 12),
           TextField(controller: _desc, maxLines: 3, decoration: _field('وصف المطعم')),
+          const SizedBox(height: 12),
+          TextField(controller: _averagePrice, keyboardType: TextInputType.number, decoration: _field('متوسط سعر الشخص بالدينار (اختياري)')),
+          const SizedBox(height: 12),
+          const Text('أجواء المطعم'),
+          Wrap(spacing: 8, children: [for (final mood in outingMoods.keys) FilterChip(label: Text(mood), selected: _moods.contains(mood), onSelected: (yes) => setState(() {if(yes){_moods.add(mood);}else{_moods.remove(mood);}}))]),
           const SizedBox(height: 12),
           TextField(controller: _hours, decoration: _field('أوقات الدوام', hint: 'يوميًا 11:00 – 23:00')),
           const SizedBox(height: 12),
@@ -2215,10 +2238,10 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
               if (!mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                   content: Text(ok ? 'تم تحديد موقع المطعم الحالي' : 'ما كدرنا نحدد الموقع')));
-              setState(() {});
+              setState(() {if(ok){ _restaurantLat=userLat; _restaurantLng=userLng; }});
             },
             icon: const Icon(Icons.my_location_outlined),
-            label: Text(userLat != null ? 'موقع المطعم محدد ✓' : 'تحديد موقع المطعم الحالي'),
+            label: Text(_restaurantLat != null ? 'موقع المطعم محدد ✓' : 'تحديد موقع المطعم الحالي'),
           ),
           SwitchListTile(title: const Text('هل توجد أمسيات في المطعم؟'), value: _evenings,
               onChanged: (v) => setState(() => _evenings = v)),
@@ -2244,6 +2267,11 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
                     const SnackBar(content: Text('دخّل اسم المطعم والمنطقة على الأقل')));
                 return;
               }
+              final averagePrice = int.tryParse(asciiTimeDigits(_averagePrice.text.trim()));
+              if (_averagePrice.text.trim().isNotEmpty && (averagePrice == null || averagePrice <= 0)) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('دخّل متوسط سعر صحيح أكبر من صفر أو اتركه فارغاً.')));
+                return;
+              }
               if (!await confirmContentRules(context) || !mounted) return;
               final submission = RestaurantSubmission(
                 Restaurant(
@@ -2259,7 +2287,7 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
                     MenuItem(_dishName.text.trim(), _dishPrice.text.trim(),
                         description: _dishDesc.text.trim(),
                         photoUrl: _dishPhoto.text.trim().isEmpty ? null : _dishPhoto.text.trim()),
-                  ], tags: const [], lat: userLat, lng: userLng, photoUrl: _photoUrl, galleryUrls: _galleryLinks.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).take(10).toList(),
+                  ], tags: _moods.toList(), averagePriceIqd: averagePrice, lat: _restaurantLat, lng: _restaurantLng, photoUrl: _photoUrl, galleryUrls: _galleryLinks.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).take(10).toList(),
                 ),
                 widget.ownerPhone,
               );
@@ -2274,14 +2302,15 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
                 'hasDelivery': _delivery, 'hasEvenings': _evenings, 'groupsFriendly': _groups, 'hasParking': _parking, 'kidsFriendly': _kids, 'outdoorSeating': _outdoor, 'hasBooking': _booking,
                 'familyFriendly': _family,
                 'priceLevel': '—',
-                'tags': [],
+                'tags': _moods.toList(),
+                'averagePriceIqd': averagePrice,
                 'menu': _dishName.text.trim().isEmpty ? [] : [{
                   'name': _dishName.text.trim(), 'description': _dishDesc.text.trim(),
                   'price': _dishPrice.text.trim(), 'photoUrl': _dishPhoto.text.trim(),
                 }],
                 'photoUrl': _photoUrl, 'galleryUrls': _galleryLinks.text.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).take(10).toList(),
-                'lat': userLat,
-                'lng': userLng,
+                'lat': _restaurantLat,
+                'lng': _restaurantLng,
               });
               if (!mounted) return;
               setState(() => _sending = false);

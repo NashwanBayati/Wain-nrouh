@@ -52,11 +52,18 @@ service cloud.firestore {
       allow create: if verifiedPhone() && request.resource.data.uid == request.auth.uid;
       allow update, delete: if isAdmin();
     }
+    function score(v) { return v is int && v >= 1 && v <= 5; }
+    function validAspects(a) {
+      return a is map && a.keys().hasOnly(['food','clean','service','price','mood','family'])
+        && a.keys().hasAll(['food','clean','service','price','mood','family'])
+        && score(a.food) && score(a.clean) && score(a.service) && score(a.price) && score(a.mood) && score(a.family);
+    }
     match /restaurants/{id}/ratings/{uid} {
       allow read: if true;
       allow create, update: if verifiedPhone() && request.auth.uid == uid
         && request.resource.data.stars is int
-        && request.resource.data.stars >= 1 && request.resource.data.stars <= 5;
+        && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
+        && (!('aspects' in request.resource.data) || validAspects(request.resource.data.aspects));
       allow delete: if verifiedPhone() && request.auth.uid == uid;
     }
     match /restaurants/{id}/likes/{uid} {
