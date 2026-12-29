@@ -868,9 +868,19 @@ class HomePage extends StatelessWidget {
         child: InkWell(onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OutingPlannerPage(city: city, favorites: favRestaurants, onToggle: onToggleRestaurant))),
           child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [Expanded(child: Text('وين نروح الليلة؟', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: kInk))), Icon(Icons.auto_awesome, size: 33, color: kDarkGold)]),
-            const SizedBox(height: 6), Text('شنو جوّك؟ نختار إلك مكان يناسب وقتك وميزانيتك.', style: TextStyle(color: kMuted, height: 1.5)),
+            const SizedBox(height: 6), Text('شنو جوّك الليلة؟ نختار إلك مكان قريب يناسب وقتك وميزانيتك.', style: TextStyle(color: kMuted, height: 1.5)),
             const SizedBox(height: 12),
-            FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OutingPlannerPage(city: city, favorites: favRestaurants, onToggle: onToggleRestaurant))), icon: const Icon(Icons.arrow_forward), label: const Text('اختار لي طلعة')),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final e in outingMoods.entries)
+                ActionChip(avatar: Icon(e.value.$1, size: 18, color: kDarkGold), label: Text(e.key),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OutingPlannerPage(city: city, initialMood: e.key, favorites: favRestaurants, onToggle: onToggleRestaurant)))),
+            ]),
+            const SizedBox(height: 14),
+            Row(children: [
+              Expanded(child: FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OutingPlannerPage(city: city, autoSurprise: true, favorites: favRestaurants, onToggle: onToggleRestaurant))), icon: const Icon(Icons.auto_awesome), label: const Text('فاجئني! اختار لي'))),
+              const SizedBox(width: 10),
+              Expanded(child: OutlinedButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const OutingListsPage())), icon: const Icon(Icons.bookmarks_outlined), label: const Text('قائمة سهرتي'))),
+            ]),
           ])))),
       const SizedBox(height: 20),
       TextFormField(

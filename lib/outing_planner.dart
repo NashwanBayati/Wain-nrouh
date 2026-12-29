@@ -50,8 +50,10 @@ List<Restaurant> chooseOutingCandidates(Iterable<Restaurant> venues, {
 }
 
 class OutingPlannerPage extends StatefulWidget {
-  const OutingPlannerPage({super.key, this.city, required this.favorites, required this.onToggle});
+  const OutingPlannerPage({super.key, this.city, this.initialMood, this.autoSurprise=false, required this.favorites, required this.onToggle});
   final String? city;
+  final String? initialMood;
+  final bool autoSurprise;
   final Set<String> favorites;
   final ValueChanged<String> onToggle;
   @override State<OutingPlannerPage> createState() => _OutingPlannerPageState();
@@ -62,7 +64,7 @@ class _OutingPlannerPageState extends State<OutingPlannerPage> {
   bool _open = true, _locating = false, _choosing = false;
   Restaurant? _choice;
   final Map<String,double> _ratings = {};
-  @override void initState() {super.initState(); _city=widget.city;}
+  @override void initState() {super.initState(); _city=widget.city; _mood=widget.initialMood; if(widget.autoSurprise) WidgetsBinding.instance.addPostFrameCallback((_) { if(mounted && _results.isNotEmpty) futureChoice(); });}
   List<Restaurant> get _results => chooseOutingCandidates(visibleRestaurants, city:_city,mood:_mood,cuisine:_cuisine,budget:_budget,minutes:_minutes,openOnly:_open,favorites:widget.favorites,ratings:_ratings);
   void _changed(VoidCallback update) => setState(() {update(); _choice=null;});
   Future<void> futureChoice() async {
