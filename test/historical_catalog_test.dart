@@ -43,7 +43,7 @@ void main() {
     await tester.pumpWidget(const WainNrouhApp());
     await tester.pumpAndSettle();
     final entry = find.text('أماكن تاريخية');
-    await tester.ensureVisible(entry);
+    await tester.scrollUntilVisible(entry, 160, scrollable: find.byType(Scrollable).first);
     await tester.tap(entry);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'زقورة أور');
