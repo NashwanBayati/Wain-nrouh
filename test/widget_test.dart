@@ -116,12 +116,12 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const WainNrouhApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('اختار لي طلعة'));
+    expect(find.text('فاجئني! اختار لي'), findsOneWidget);
+    expect(find.text('قائمة سهرتي'), findsOneWidget);
+    await tester.tap(find.text('طلعة عائلية').first);
     await tester.pumpAndSettle();
     expect(find.text('شنو جوّك الليلة؟'), findsOneWidget);
     expect(find.text('طلعة عائلية'), findsOneWidget);
-    await tester.tap(find.text('طلعة عائلية'));
-    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('فاجئني! اختار لي'), 200, scrollable: find.byType(Scrollable).first);
     final button = tester.widget<FilledButton>(find.ancestor(of: find.text('فاجئني! اختار لي'), matching: find.byWidgetPredicate((w) => w is FilledButton)));
     expect(button.onPressed, isNull);
