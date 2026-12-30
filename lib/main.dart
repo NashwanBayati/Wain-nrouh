@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' show User;
@@ -21,6 +20,7 @@ import 'firebase_service.dart';
 import 'guest_favorites_store.dart';
 import 'logo_data.dart';
 import 'release_safety.dart';
+import 'photo_preparation.dart';
 
 part 'outing_planner.dart';
 part 'experience_photos.dart';
@@ -2203,6 +2203,7 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
   final _dishName = TextEditingController(), _dishDesc = TextEditingController(),
       _dishPrice = TextEditingController(), _dishPhoto = TextEditingController();
   bool _uploading = false, _sending = false;
+  String? _photoSizeSummary;
   @override void dispose() { for (final c in [_name,_cuisine,_area,_desc,_hours,_phone,_galleryLinks,_averagePrice,_dishName,_dishDesc,_dishPrice,_dishPhoto]) c.dispose(); super.dispose(); }
   @override Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('نشر مطعم')),
@@ -2242,22 +2243,52 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
           TextField(controller: _dishPhoto, decoration: _field('رابط صورة الطبق')),
           const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: _uploading ? null : () async {
-              if (!await confirmContentRules(context) || !mounted) return;
-              final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600);
-              if (picked == null) return;
+            onPressed: (_uploading || _sending) ? null : () async {
               setState(() => _uploading = true);
-              final bytes = await picked.readAsBytes();
-              final url = await FirebaseServiceExtras.uploadRestaurantPhoto(
-                  bytes, '${DateTime.now().millisecondsSinceEpoch}.jpg');
-              if (!mounted) return;
-              setState(() { _uploading = false; _photoUrl = url; });
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  content: Text(url != null ? 'انرفعت صورة المطعم وانحفظت' : 'ما انرفعت الصورة، تأكدي من تسجيل الدخول والاتصال')));
+              try {
+                if (!await confirmContentRules(context) || !mounted) return;
+                final uploadUid = FirebaseService.currentUser?.uid;
+                if (uploadUid == null) {
+                  _done(this.context, 'سجّل الدخول حتى تضيف صورة المطعم.');
+                  return;
+                }
+                final picked = await ImagePicker().pickImage(
+                    source: ImageSource.gallery, requestFullMetadata: false);
+                if (picked == null || !mounted) return;
+                final photo = await preparePickedPhoto(picked);
+                if (!mounted) return;
+                if (FirebaseService.currentUser?.uid != uploadUid) {
+                  _done(this.context, 'تغيّر الحساب؛ أعد اختيار الصورة.');
+                  return;
+                }
+                final url = await FirebaseServiceExtras.uploadRestaurantPhoto(
+                    photo, '${DateTime.now().millisecondsSinceEpoch}.jpg');
+                if (!mounted) return;
+                if (FirebaseService.currentUser?.uid != uploadUid) {
+                  _done(this.context, 'تغيّر الحساب؛ أعد اختيار الصورة.');
+                  return;
+                }
+                if (url != null) {
+                  setState(() {
+                    _photoUrl = url;
+                    _photoSizeSummary = photo.sizeSummary;
+                  });
+                  _done(this.context, 'انرفعت صورة المطعم وانحفظت — ${photo.sizeSummary}');
+                } else {
+                  _done(this.context, 'تعذر رفع الصورة؛ تأكد من تسجيل الدخول والاتصال.');
+                }
+              } on PhotoPreparationException catch (error) {
+                if (mounted) _done(this.context, error.message);
+              } catch (_) {
+                if (mounted) _done(this.context, 'تعذر اختيار أو رفع الصورة.');
+              } finally {
+                if (mounted) setState(() => _uploading = false);
+              }
             },
             icon: const Icon(Icons.photo_library_outlined),
-            label: Text(_uploading ? 'جاري رفع الصورة…' : (_photoUrl != null ? 'تم رفع الصورة ✓' : 'إضافة صورة المطعم')),
+            label: Text(_uploading ? 'جاري تجهيز ورفع الصورة…' : (_photoUrl != null ? 'تم رفع الصورة ✓' : 'إضافة صورة المطعم')),
           ),
+          if (_photoSizeSummary != null) Text(_photoSizeSummary!),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () async {
@@ -2288,7 +2319,7 @@ class _SubmitRestaurantPageState extends State<SubmitRestaurantPage> {
               onChanged: (v) => setState(() => _family = v)),
           const SizedBox(height: 12),
           FilledButton.icon(
-            onPressed: _sending ? null : () async {
+            onPressed: (_sending || _uploading) ? null : () async {
               if (_name.text.trim().isEmpty || _area.text.trim().isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('دخّل اسم المطعم والمنطقة على الأقل')));
@@ -3075,6 +3106,8 @@ class _AdminHistoricalFormPageState extends State<AdminHistoricalFormPage> {
   final _desc = TextEditingController();
   final _image = TextEditingController();
   final _gallery = TextEditingController();
+  bool _uploadingPhoto = false;
+  String? _photoSizeSummary;
 
   @override
   void dispose() {
@@ -3097,34 +3130,63 @@ class _AdminHistoricalFormPageState extends State<AdminHistoricalFormPage> {
           const SizedBox(height: 12),
           TextField(controller: _desc, maxLines: 4, decoration: _field('معلومات عن المكان')),
           const SizedBox(height: 12),
-          TextField(controller: _image, decoration: _field('رابط صورة المكان')),
+          TextField(controller: _image, decoration: _field('رابط صورة المكان'),
+              onChanged: (_) { if (_photoSizeSummary != null) setState(() => _photoSizeSummary = null); }),
           const SizedBox(height: 12),
           TextField(controller: _gallery, maxLines: 5,
               decoration: _field('روابط صور إضافية (حتى ٥، كل رابط بسطر)')),
           const SizedBox(height: 12),
           OutlinedButton.icon(
-            onPressed: () async {
-              final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600);
-              if (picked == null) return;
-              final bytes = await picked.readAsBytes();
-              final url = await FirebaseServiceExtras.uploadRestaurantPhoto(
-                  bytes, 'historical-${DateTime.now().millisecondsSinceEpoch}.jpg');
-              if (!mounted) return;
-              if (url != null) {
-                setState(() => _image.text = url);
-                _done(context, 'انرفعت صورتك وانحفظت');
-              } else {
-                _done(context, 'رفع الصور من الجهاز يحتاج تفعيل Firebase Storage، أو الصق رابط صورة');
+            onPressed: _uploadingPhoto ? null : () async {
+              setState(() => _uploadingPhoto = true);
+              try {
+                final uploadUid = FirebaseService.currentUser?.uid;
+                if (uploadUid == null) {
+                  _done(this.context, 'سجّل الدخول قبل رفع الصورة.');
+                  return;
+                }
+                final picked = await ImagePicker().pickImage(
+                    source: ImageSource.gallery, requestFullMetadata: false);
+                if (picked == null || !mounted) return;
+                final photo = await preparePickedPhoto(picked);
+                if (!mounted) return;
+                if (FirebaseService.currentUser?.uid != uploadUid) {
+                  _done(this.context, 'تغيّر الحساب؛ أعد اختيار الصورة.');
+                  return;
+                }
+                final url = await FirebaseServiceExtras.uploadRestaurantPhoto(
+                    photo, 'historical-${DateTime.now().millisecondsSinceEpoch}.jpg');
+                if (!mounted) return;
+                if (FirebaseService.currentUser?.uid != uploadUid) {
+                  _done(this.context, 'تغيّر الحساب؛ أعد اختيار الصورة.');
+                  return;
+                }
+                if (url != null) {
+                  setState(() {
+                    _image.text = url;
+                    _photoSizeSummary = photo.sizeSummary;
+                  });
+                  _done(this.context, 'انرفعت صورتك وانحفظت — ${photo.sizeSummary}');
+                } else {
+                  _done(this.context, 'تعذر رفع الصورة؛ تأكد من الدخول والاتصال، أو الصق رابط صورة.');
+                }
+              } on PhotoPreparationException catch (error) {
+                if (mounted) _done(this.context, error.message);
+              } catch (_) {
+                if (mounted) _done(this.context, 'تعذر اختيار أو رفع الصورة.');
+              } finally {
+                if (mounted) setState(() => _uploadingPhoto = false);
               }
             },
             icon: const Icon(Icons.photo_library_outlined),
-            label: const Text('إضافة صورة من عندك'),
+            label: Text(_uploadingPhoto ? 'جاري تجهيز ورفع الصورة…' : 'إضافة صورة من عندك'),
           ),
+          if (_photoSizeSummary != null) Text(_photoSizeSummary!),
           const SizedBox(height: 16),
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black,
                 padding: const EdgeInsets.symmetric(vertical: 14)),
-            onPressed: () async {
+            onPressed: _uploadingPhoto ? null : () async {
               if (_name.text.trim().isEmpty) {
                 _done(context, 'دخّل اسم المكان أولاً');
                 return;
@@ -3165,7 +3227,8 @@ class _AdminHistoricalFormPageState extends State<AdminHistoricalFormPage> {
               trailing: IconButton(
                 icon: const Icon(Icons.edit_outlined),
                 tooltip: 'تعديل',
-                onPressed: () => setState(() {
+                onPressed: _uploadingPhoto ? null : () => setState(() {
+                  _photoSizeSummary = null;
                   _name.text = h.name; _city.text = h.city; _era.text = h.era;
                   _desc.text = h.description; _image.text = h.imageUrl; _gallery.text = h.galleryUrls.join('\n');
                 }),
