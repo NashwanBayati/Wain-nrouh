@@ -9,6 +9,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
 import 'firebase_options.dart';
+import 'photo_preparation.dart';
 
 /// ربط Firebase: تسجيل رقم الموبايل + حفظ البيانات في Firestore.
 /// كل الدوال محمية بـ try/catch حتى يبقى التطبيق شغال حتى لو انقطع الاتصال.
@@ -407,14 +408,15 @@ extension FirebaseServiceExtras on FirebaseService {
     } catch (_) {}
   }
 
-  static Future<String?> uploadRestaurantPhoto(Uint8List bytes, String fileName) async {
+  static Future<String?> uploadRestaurantPhoto(PreparedPhoto photo, String fileName) async {
+    if (!photo.validForUpload || !fileName.endsWith('.jpg')) return null;
     final user = FirebaseService.currentUser;
     if (user == null || !(await FirebaseService._isPhoneSession(user) || await FirebaseService.isVerifiedAdmin())) return null;
     if (FirebaseService.currentUser?.uid != user.uid) return null;
     try {
       final ref = FirebaseStorage.instance
           .ref('restaurants/${user.uid}/$fileName');
-      await ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
+      await ref.putData(photo.bytes, SettableMetadata(contentType: photo.contentType));
       return await ref.getDownloadURL();
     } catch (_) { return null; }
   }
@@ -596,15 +598,14 @@ class ExperiencePhotoService {
     if(String.fromCharCodes(bytes.take(4))=='RIFF'&&String.fromCharCodes(bytes.skip(8).take(4))=='WEBP') return 'image/webp';
     return null;
   }
-  static Future<bool> submit(String restaurantId, Uint8List bytes) async {
+  static Future<bool> submit(String restaurantId, PreparedPhoto photo) async {
     final user=FirebaseService.verifiedUser;
-    final type=imageContentType(bytes);
-    if(!FirebaseService.ready||user==null||type==null)return false;
+    if(!FirebaseService.ready||user==null||!photo.validForUpload||imageContentType(photo.bytes)!=photo.contentType)return false;
     final doc=_photos.doc();
     try {
       await doc.set({'restaurantId':restaurantId,'uid':user.uid,'status':'pending','ready':false,'createdAt':FieldValue.serverTimestamp()});
       if(FirebaseService.verifiedUser?.uid!=user.uid)return false;
-      await _image(doc.id).putData(bytes,SettableMetadata(contentType:type));
+      await _image(doc.id).putData(photo.bytes,SettableMetadata(contentType:photo.contentType));
       if(FirebaseService.verifiedUser?.uid!=user.uid)return false;
       await doc.update({'ready':true,'status':'approved'});
       return true;
