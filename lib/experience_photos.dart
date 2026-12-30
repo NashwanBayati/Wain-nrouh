@@ -17,27 +17,25 @@ class _ExperiencePhotosState extends State<ExperiencePhotos> {
   }
   void _message(String value){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));}
   Future<void> _submit()async{
-    if(FirebaseService.verifiedUser==null){_message('سجّل الدخول حتى تضيف صورة تجربة.');return;}
+    final uploadUid=FirebaseService.verifiedUser?.uid;
+    if(uploadUid==null){_message('سجّل الدخول حتى تضيف صورة تجربة.');return;}
     if(!await confirmContentRules(context)||!mounted)return;
     setState(()=>_busy=true);
     try{
-      final file=await ImagePicker().pickImage(source:ImageSource.gallery,maxWidth:1200,imageQuality:80,requestFullMetadata:false);
-      if(file==null)return;
-      final original=await file.readAsBytes();
-      if(original.length>15*1024*1024){_message('حجم الصورة كبير. اختار صورة أصغر.');return;}
-      // Decode pixels and re-encode so device metadata (including GPS) is removed.
-      final codec=await ui.instantiateImageCodec(original,targetWidth:1000,allowUpscaling:false);
-      Uint8List? bytes;
-      try{final frame=await codec.getNextFrame();try{final data=await frame.image.toByteData(format:ui.ImageByteFormat.png);bytes=data?.buffer.asUint8List();}finally{frame.image.dispose();}}finally{codec.dispose();}
-      if(bytes==null||ExperiencePhotoService.imageContentType(bytes)==null){_message('اختار صورة أصغر من 3 ميغابايت بعد المعالجة.');return;}
-      final ok=await ExperiencePhotoService.submit(widget.restaurant.id,bytes);
-      _message(ok?'تم نشر صورة تجربتك؛ تستطيع الإدارة مراجعتها وحذف المحتوى المخالف.':'تعذر رفع الصورة، حاول مرة ثانية.');
+      final file=await ImagePicker().pickImage(source:ImageSource.gallery,requestFullMetadata:false);
+      if(file==null||!mounted)return;
+      final photo=await preparePickedPhoto(file);
+      if(!mounted)return;
+      if(FirebaseService.verifiedUser?.uid!=uploadUid){_message('تغيّر الحساب؛ أعد اختيار الصورة.');return;}
+      final ok=await ExperiencePhotoService.submit(widget.restaurant.id,photo);
+      if(!mounted)return;
+      _message(ok?'تم نشر صورة تجربتك — ${photo.sizeSummary}؛ تستطيع الإدارة مراجعتها.':'تعذر رفع الصورة، حاول مرة ثانية.');
       if(ok)await _load();
-    }catch(_){_message('تعذر فتح أو رفع الصورة.');}finally{if(mounted)setState(()=>_busy=false);}
+    }on PhotoPreparationException catch(error){_message(error.message);}catch(_){_message('تعذر فتح أو رفع الصورة.');}finally{if(mounted)setState(()=>_busy=false);}
   }
   @override Widget build(BuildContext context)=>Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
     Text('صور تجارب الزوار',style:Theme.of(context).textTheme.titleLarge),const Text('شارك صورة حقيقية من زيارتك. لا تصوّر أشخاصاً بدون موافقتهم. الصور تننشر مباشرة وتخضع لمراجعة الإدارة بعد النشر.'),
-    OutlinedButton.icon(onPressed:_busy?null:_submit,icon:const Icon(Icons.add_a_photo_outlined),label:Text(_busy?'جاري الرفع…':'أضف صورة تجربتك')),
+    OutlinedButton.icon(onPressed:_busy?null:_submit,icon:const Icon(Icons.add_a_photo_outlined),label:Text(_busy?'جاري تجهيز ورفع الصورة…':'أضف صورة تجربتك')),
     if(_loading)const LinearProgressIndicator(),if(_failed)TextButton(onPressed:_load,child:const Text('تعذر جلب الصور، إعادة المحاولة')),
     if(!_loading&&!_failed&&_rows.isEmpty)const Text('بعد ماكو صور تجارب منشورة.'),
     for(final row in _rows.where((r)=>!contentBlocks.blocks(r['uid'] as String?)&&(r['status']=='approved'||r['uid']==FirebaseService.currentUser?.uid))) Card(child:Column(children:[
